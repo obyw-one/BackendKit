@@ -12,9 +12,9 @@ public enum PostgresRepositoryError: Error, Sendable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .notFound(id):
+        case .notFound(let id):
             "PostgresRepositoryError.notFound(id: \(id))"
-        case let .invalidPayload(message):
+        case .invalidPayload(let message):
             "PostgresRepositoryError.invalidPayload(\(message))"
         }
     }
@@ -32,14 +32,18 @@ public enum PostgresRepositoryError: Error, Sendable, CustomStringConvertible {
 // persistence.
 //
 // Migration is the consumer's job: this type does not attempt to CREATE TABLE
-// on init. A migration runner (BackendKit's own once W3 lands, or a consumer's
-// existing one) sets up the schema up front — one SSoT for the table shape.
+// on init. The table shape is set up up front by a migration — one SSoT —
+// and since spec c8b11718 W6 the runner for that lives in this same product:
+// `PostgresMigrationStore`, the fleet's Postgres `MigrationStore`
+// (BR-MIG-12). A consumer applies its owner's shipped set through that store
+// and then registers repositories over the tables it created. The forward
+// reference this comment used to carry ("BackendKit's own once W3 lands")
+// named a wave of a spec that no longer plans one: the adapter is here.
 
 public actor PostgresRepository<ID, Model>: RepositoryProtocol
     where
     ID: PostgresNonThrowingEncodable & PostgresDecodable & Hashable & Sendable,
-    Model: Codable & Sendable
-{
+    Model: Codable & Sendable {
     // MARK: - Dependencies
 
     private let client: PostgresClient

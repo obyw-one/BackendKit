@@ -1,5 +1,5 @@
 {
-  "originHash" : "51cfad6778e04f9c59a8308b96c3d6b8634c2427597489982d33f5f2e90ce3a8",
+  "originHash" : "a00d0b36eb1dad5358b660031f364234b3838982064d0995d4e0efd95e9186fb",
   "pins" : [
     {
       "identity" : "corekit",
@@ -17,6 +17,15 @@
       "state" : {
         "revision" : "39ce38a93408937bcd27f521f3cdf88266136b80",
         "version" : "1.33.1"
+      }
+    },
+    {
+      "identity" : "shikki-plugin-api",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/shikki-io/shikki-plugin-api.git",
+      "state" : {
+        "revision" : "befdadb966de1ee57f483a8651df16c4722e304a",
+        "version" : "0.14.0"
       }
     },
     {
