@@ -18,12 +18,38 @@ expected_test_min = 20
 timeout_seconds = 600
 description = "BackendKitCore — the driver-free core: types, errors and the connection contract."
 
+# RENAMED 2026-12-06 (BackendKitPostgresTests -> BackendKitPostgres), because
+# the gate spec c8b11718 W6 declares is `kagami test --scope BackendKitPostgres`
+# and an undeclared scope name is a SILENT PASS: kagami 1.10.0 prints
+# "unknown scope 'BackendKitPostgres'" and exits 0 (measured 2026-12-06), so a
+# gate nobody declares looks green forever.
+#
+# The rename is the only mechanism that works today. `[[aliases]]` and
+# `[[retired]]` are DECODED by kagami's ScopesOverrideToml and then used
+# nowhere — no call site in KagamiRunner reads either (grepped at shi-qa
+# 47fcaa1, 2026-12-06) — so the alias this started as resolved to nothing. The
+# [[retired]] entry below is therefore documentation for the next reader, not
+# an enforced redirect: `--scope BackendKitPostgresTests` now hits the same
+# exit-0 trap, and that is worth knowing before someone trusts it.
+#
+# Not a SECOND [[scopes]] entry: two entries over one test target would run it
+# twice and leave the floor with two owners.
 [[scopes]]
-name = "BackendKitPostgresTests"
+name = "BackendKitPostgres"
 language = "swift"
 package_path = "."
 test_target_name = "BackendKitPostgresTests"
 module_patterns = ["BackendKitPostgresTests"]
-expected_test_min = 4
+# Raised 4 -> 14 on 2026-12-06 by c8b11718 W6, which added ten tests that need
+# no database. Measured, not guessed: `kagami test --scope BackendKitPostgres
+# --strict` reported "14/17 d:17/c:17" with no recorded failures on a machine
+# with no server — 14 passed, 3 skipped (RepositoryLiveTests plus the two
+# PostgresMigrationStoreLiveTests, all three gated on BACKENDKIT_LIVE_TESTS).
+expected_test_min = 14
 timeout_seconds = 600
-description = "BackendKitPostgres — the Postgres/NIO driver. Floor is 4, not 5: one test needs a live database and SKIPS without one, so 4 is what passes on a machine with no server (measured 2026-10-29: 4 passed, 0 failed, 1 skipped)."
+description = "BackendKitPostgres — the Postgres/NIO driver and the fleet's Postgres migration adapter. The floor counts only what passes WITHOUT a database: three tests need a live server and SKIP without one (RepositoryLiveTests plus the two PostgresMigrationStoreLiveTests)."
+
+[[retired]]
+name = "BackendKitPostgresTests"
+reason = "renamed to match the gate c8b11718 W6 declares; kagami does not act on this entry yet, so the old name is an exit-0 unknown-scope trap"
+replacement = "BackendKitPostgres"
