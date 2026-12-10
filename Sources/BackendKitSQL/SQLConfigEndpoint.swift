@@ -149,11 +149,9 @@ public struct SQLConfigRecord: Codable, Sendable, Equatable {
     }
 
     private static func json(_ value: some Encodable, column: SQLConfigSchema.Column) throws -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
         let data: Data
         do {
-            data = try encoder.encode(value)
+            data = try JSONCodec().encode(value)
         } catch {
             throw SQLConfigEndpointError.malformedColumn(column, underlying: "\(error)")
         }
@@ -167,7 +165,7 @@ public struct SQLConfigRecord: Codable, Sendable, Equatable {
         _ type: Value.Type, from text: String, column: SQLConfigSchema.Column
     ) throws -> Value {
         do {
-            return try JSONDecoder().decode(type, from: Data(text.utf8))
+            return try JSONCodec().decode(type, from: Data(text.utf8))
         } catch {
             throw SQLConfigEndpointError.malformedColumn(column, underlying: "\(error)")
         }

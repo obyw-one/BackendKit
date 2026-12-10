@@ -43,7 +43,7 @@ let package = Package(
                 .product(name: "Logging", package: "swift-log"),
             ]
         ),
-        // Foundation only: `dependencies: []` is the guarantee (a test enforces it).
+        /// Foundation only: `dependencies: []` is the guarantee (a test enforces it).
         .target(
             name: "BackendKitMigrations",
             dependencies: []
@@ -133,7 +133,7 @@ let package = Package(
                 .product(name: "CoreKitTestSupport", package: "CoreKit"),
             ]
         ),
-        // The resource layer (spec d3f8a1b2 W4/W5): CoreKit's cache and config contracts over SQL, one suite on three engines.
+        /// The resource layer (spec d3f8a1b2 W4/W5): CoreKit's cache and config contracts over SQL, one suite on three engines.
         .testTarget(
             name: "BackendKitMigrationsTests",
             dependencies: [
