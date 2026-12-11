@@ -75,7 +75,6 @@ struct HostTests {
     func hostUsesTaskDeadlineSleep() {
         let root = TestPackagePaths.sourcesRoot(ofModule: "BackendKitPostgres")
         #expect(FileManager.default.fileExists(atPath: root.path), "Sources/BackendKitPostgres not found at \(root.path)")
-        /// CoreKit's shared ratchet (BR-CKT-02) — the same scanner every kit stands on, not a local copy.
         let banned = TaskDeadlineRatchet.clockBasedSleeps(in: root)
         #expect(banned.isEmpty, "clock-based sleep in BackendKitPostgres: \(banned)")
     }

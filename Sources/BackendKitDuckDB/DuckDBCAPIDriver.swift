@@ -95,9 +95,7 @@ final class DuckDBCAPIDriver: DuckDBDriverProtocol {
         case .double(let v): state = duckdb_bind_double(statement, index, v)
         case .decimal(let v): state = try bindDecimal(v, at: index, to: statement)
         case .string(let v):
-            /// By length, so a NUL inside the string is data and not the end of it. The terminator makes the buffer
-            /// non-empty, because an empty array's base address may be nil and DuckDB rejects a nil pointer.
-            let bytes = Array(v.utf8) + [0]
+            let bytes = nulTerminatedUTF8(v)
             state = bytes.withUnsafeBufferPointer {
                 $0.baseAddress!.withMemoryRebound(to: CChar.self, capacity: bytes.count) {
                     duckdb_bind_varchar_length(statement, index, $0, idx_t(bytes.count - 1))
@@ -135,7 +133,6 @@ final class DuckDBCAPIDriver: DuckDBDriverProtocol {
         let kinds = try (0..<columnCount).map { try ColumnKind(of: &result, column: $0, named: names[$0]) }
         var cells = [[DuckDBValue]](repeating: [], count: columnCount)
         while true {
-            /// fetch_chunk takes the result by value; a nil chunk is the end of the result (or an error, checked below).
             var chunk = duckdb_fetch_chunk(result)
             guard chunk != nil else { break }
             defer { duckdb_destroy_data_chunk(&chunk) }
@@ -368,7 +365,6 @@ private enum ColumnKind {
         if let small = UInt64(exactly: magnitude) {
             return Decimal(sign: sign, exponent: -scale, significand: Decimal(small))
         }
-        /// Beyond 64 bits the exact value is built from its digits: `Decimal(string:)` keeps all 38.
         var digits = String(magnitude)
         if digits.count <= scale { digits = String(repeating: "0", count: scale - digits.count + 1) + digits }
         let point = digits.index(digits.endIndex, offsetBy: -scale)
@@ -424,3 +420,8 @@ private extension duckdb_hugeint {
     }
 }
 #endif
+
+/// Bound by length, so a NUL inside the string is data; the terminator keeps the buffer non-empty, because DuckDB rejects a nil pointer.
+private func nulTerminatedUTF8(_ string: String) -> [UInt8] {
+    Array(string.utf8) + [0]
+}
