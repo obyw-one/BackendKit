@@ -115,10 +115,10 @@ struct ReconnectPolicy: Sendable, Equatable {
     ) async {
         var attempt = 0
         while !Task.isCancelled {
-            let startedAt = clock.now()
+            let startedAt = await clock.now()
             await serve()
             if Task.isCancelled || !reconnect { return }
-            if clock.now().timeIntervalSince(startedAt) >= stableAfter.seconds { attempt = 0 }
+            if await clock.now().timeIntervalSince(startedAt) >= stableAfter.seconds { attempt = 0 }
             attempt += 1
             let delay = delay(afterAttempt: attempt)
             let backoffSeconds = delay.components.seconds
@@ -132,13 +132,13 @@ struct ReconnectPolicy: Sendable, Equatable {
             do {
                 try await clock.sleep(for: delay.seconds)
             } catch is CancellationError {
-                // `TaskDeadline.sleep` throws only `CancellationError`: the host was closed during the
-                // backoff. That is the loop's stop signal, so leave deliberately instead of re-entering `serve()`.
+                /// `TaskDeadline.sleep` throws only `CancellationError`: the host was closed during the
+                /// backoff. That is the loop's stop signal, so leave deliberately instead of re-entering `serve()`.
                 logger.debug("pgClient reconnect loop cancelled during backoff — stopping")
                 return
             } catch {
-                // Not a documented outcome of the sleep. Looping again would retry with no backoff at all,
-                // so stop the loop and say why rather than hiding it.
+                /// Not a documented outcome of the sleep. Looping again would retry with no backoff at all,
+                /// so stop the loop and say why rather than hiding it.
                 logger.error("pgClient reconnect backoff sleep failed — reconnect loop stopped", metadata: ["error": "\(error)"])
                 return
             }

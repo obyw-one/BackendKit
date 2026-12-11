@@ -36,8 +36,8 @@ public actor SQLiteSQLHost {
         case wal = "WAL"
     }
 
-    // `SQLiteConnection` is declared `Sendable` by SQLiteNIO, so it is safe to read from the nonisolated
-    // methods below; the one piece of mutable state, `closing`, is actor-isolated.
+    /// `SQLiteConnection` is declared `Sendable` by SQLiteNIO, so it is safe to read from the nonisolated
+    /// methods below; the one piece of mutable state, `closing`, is actor-isolated.
     private let connection: SQLiteConnection
     private let logger: Logger
     /// Whether `shutdown()` (or the deinit close) has already taken the connection.
@@ -66,11 +66,11 @@ public actor SQLiteSQLHost {
         }
         let connection = try await SQLiteConnection.open(storage: sqliteStorage, logger: logger)
         if let journalMode {
-            // The engine's own pragma, issued here so no consumer writes a SQL string for it.
+            /// The engine's own pragma, issued here so no consumer writes a SQL string for it.
             do {
                 _ = try await connection.query("PRAGMA journal_mode=\(journalMode.rawValue)")
             } catch {
-                // The PRAGMA's error is the one the caller needs; a failed close on top of it is logged, not dropped.
+                /// The PRAGMA's error is the one the caller needs; a failed close on top of it is logged, not dropped.
                 await Self.logFailure(of: { try await connection.close() }, logger: logger, context: "after a failed journal_mode PRAGMA")
                 throw error
             }
@@ -114,8 +114,8 @@ public actor SQLiteSQLHost {
         var builder = database.create(table: name)
         if ifNotExists { builder = builder.ifNotExists() }
         builder = configure(builder)
-        let (sql, _) = database.serialize(builder.query) // DDL only: no binds
-        _ = try await connection.query(sql + " STRICT") // STRICT: compile-time literal
+        let (sql, _) = database.serialize(builder.query) /// DDL only: no binds
+        _ = try await connection.query(sql + " STRICT") /// STRICT: compile-time literal
     }
 
     /// `true` when `error` is SQLite refusing a write for a constraint (UNIQUE, PRIMARY KEY,
@@ -142,7 +142,7 @@ public actor SQLiteSQLHost {
 
     /// Close the connection. Call once, before the host is dropped.
     public func shutdown() async throws {
-        // Check and claim with no suspension between them: the actor admits no other caller in that window.
+        /// Check and claim with no suspension between them: the actor admits no other caller in that window.
         guard !closing else { return }
         closing = true
         try await connection.close()

@@ -32,7 +32,7 @@ struct SQLRepositoryLiveTests {
             try await repo.save(updated.id, data: updated)
             #expect(try await repo.list() == [updated])
 
-            // The table is still there after the hostile value: it was data, not SQL.
+            /// The table is still there after the hostile value: it was data, not SQL.
             try await repo.save(note.id, data: note)
             #expect(try await repo.get(note.id).title == Self.hostile)
 

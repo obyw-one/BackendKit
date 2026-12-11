@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 @_spi(CodableUtilities) import SQLKit
 
@@ -92,9 +93,7 @@ enum DuckDBBindEncoder {
     /// JSON `true` from a JSON `1` there needs a CoreFoundation call (`CFBooleanGetTypeID`) that Linux
     /// does not have. `true`/`false` is a bool token, `1`/`0` is a number token, on every platform.
     private static func viaJSON(_ value: any Encodable) throws -> DuckDBValue {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let envelope = try encoder.encode(DuckDBBox(value))
+        let envelope = try JSONCodec().encode(DuckDBBox(value))
         let opening = Data("{\"v\":".utf8)
         guard envelope.starts(with: opening), envelope.last == UInt8(ascii: "}") else {
             throw DuckDBSQLError.unsupportedBind("\(type(of: value)) produced an unexpected JSON envelope")
@@ -111,7 +110,7 @@ enum DuckDBBindEncoder {
         case UInt8(ascii: "n"): return try literal("null", .null, token, type)
         case UInt8(ascii: "t"): return try literal("true", .bool(true), token, type)
         case UInt8(ascii: "f"): return try literal("false", .bool(false), token, type)
-        case UInt8(ascii: "\""): return .string(try JSONDecoder().decode(String.self, from: token))
+        case UInt8(ascii: "\""): return .string(try JSONCodec().decode(String.self, from: token))
         case UInt8(ascii: "{"), UInt8(ascii: "["): return .string(try text(of: token, type))
         default: return try number(try text(of: token, type), type)
         }
@@ -157,26 +156,26 @@ private struct DuckDBFragment<T: Decodable>: Decodable {
 
 enum DuckDBValueDecoder {
     static func decode<T: Decodable>(_ type: T.Type, from value: DuckDBValue) throws -> T {
-        let decoder = JSONDecoder()
+        let codec = JSONCodec()
         if let scalar = try scalar(type, from: value) { return scalar }
-        // Representation cascade: scalar JSON fragment -> JSON text/blob -> a thrown `typeMismatch`.
-        // A representation that does not fit is not discarded: the fragment probe's own decode error is
-        // kept and goes into the final error, so a value that fits no representation says WHY.
-        // Optionals, RawRepresentable enums and wrappers: through a JSON scalar fragment.
+        /// Representation cascade: scalar JSON fragment -> JSON text/blob -> a thrown `typeMismatch`.
+        /// A representation that does not fit is not discarded: the fragment probe's own decode error is
+        /// kept and goes into the final error, so a value that fits no representation says WHY.
+        /// Optionals, RawRepresentable enums and wrappers: through a JSON scalar fragment.
         let fragmentFailure: String
         if let fragment = try fragment(of: value) {
             do {
-                return try decoder.decode(DuckDBFragment<T>.self, from: fragment).v
+                return try codec.decode(DuckDBFragment<T>.self, from: fragment).v
             } catch {
                 fragmentFailure = "JSON-fragment probe failed: \(describe(error))"
             }
         } else {
             fragmentFailure = "the cell has no JSON-fragment form"
         }
-        // A struct/array stored as JSON text (or blob): its decode error is itself the cause, and propagates.
+        /// A struct/array stored as JSON text (or blob): its decode error is itself the cause, and propagates.
         switch value {
-        case .string(let s): return try decoder.decode(T.self, from: Data(s.utf8))
-        case .blob(let d): return try decoder.decode(T.self, from: d)
+        case .string(let s): return try codec.decode(T.self, from: Data(s.utf8))
+        case .blob(let d): return try codec.decode(T.self, from: d)
         default: throw DuckDBSQLError.typeMismatch("\(value) as \(T.self): \(fragmentFailure)")
         }
     }
@@ -203,17 +202,17 @@ enum DuckDBValueDecoder {
         case .bool(let b): json = b ? "true" : "false"
         case .int(let i): json = String(i)
         case .double(let d):
-            // JSON has no NaN/Infinity: turning them into `null` would silently change the value.
+            /// JSON has no NaN/Infinity: turning them into `null` would silently change the value.
             guard d.isFinite else { throw DuckDBSQLError.typeMismatch("non-finite double \(d) has no JSON fragment form") }
             json = "\(d)"
         case .decimal(let d): json = "\(d)"
         case .string(let s):
-            let data = try JSONEncoder().encode([s])
+            let data = try JSONCodec().encode([s])
             guard let text = String(bytes: data.dropFirst().dropLast(), encoding: .utf8) else {
                 throw DuckDBSQLError.typeMismatch("\(value) produced non-UTF8 JSON")
             }
             json = text
-        case .date, .blob: return nil  // not applicable: handled by the scalar / JSON-text path, else the default throws
+        case .date, .blob: return nil  /// not applicable: handled by the scalar / JSON-text path, else the default throws
         }
         return Data("{\"v\":\(json)}".utf8)
     }

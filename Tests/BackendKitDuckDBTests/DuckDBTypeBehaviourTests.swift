@@ -69,7 +69,7 @@ struct DuckDBNumericBehaviourTests {
         CellCase("SELECT '4294967295'::UINTEGER", .int(4_294_967_295)),
         CellCase("SELECT '0'::UBIGINT", .int(0)),
         CellCase("SELECT '9223372036854775807'::UBIGINT", .int(Int64.max)),
-        // A UBIGINT above Int64.max cannot be an `.int`: it is carried as its decimal text, not wrapped or clamped.
+        /// A UBIGINT above Int64.max cannot be an `.int`: it is carried as its decimal text, not wrapped or clamped.
         CellCase("SELECT '9223372036854775808'::UBIGINT", .string("9223372036854775808")),
         CellCase("SELECT '18446744073709551615'::UBIGINT", .string("18446744073709551615")),
     ]
@@ -134,7 +134,7 @@ struct DuckDBNumericBehaviourTests {
 
 @Suite("Driver behaviour — text and blob cells")
 struct DuckDBTextBehaviourTests {
-    // DuckDB stores strings of up to 12 bytes inline and longer ones behind a pointer; both sides of that edge are read.
+    /// DuckDB stores strings of up to 12 bytes inline and longer ones behind a pointer; both sides of that edge are read.
     static let strings: [CellCase] = [
         CellCase("SELECT ''", .string("")),
         CellCase("SELECT 'x'", .string("x")),
@@ -195,7 +195,7 @@ struct DuckDBTextBehaviourTests {
 
 @Suite("Driver behaviour — date and timestamp cells")
 struct DuckDBTemporalBehaviourTests {
-    // 2026-11-07 12:34:56 UTC is 1_794_054_896 s after the Unix epoch; its day number is 20_764.
+    /// 2026-11-07 12:34:56 UTC is 1_794_054_896 s after the Unix epoch; its day number is 20_764.
     static let instant = 1_794_054_896.0
 
     static let dates: [CellCase] = [
@@ -211,8 +211,8 @@ struct DuckDBTemporalBehaviourTests {
         #expect(try await duckDBCell(test.sql) == test.expected)
     }
 
-    // Every timestamp flavour becomes microseconds since the epoch before it becomes a `Date`: seconds and
-    // milliseconds scale up, nanoseconds divide down (truncating toward zero).
+    /// Every timestamp flavour becomes microseconds since the epoch before it becomes a `Date`: seconds and
+    /// milliseconds scale up, nanoseconds divide down (truncating toward zero).
     static let timestamps: [CellCase] = [
         CellCase("SELECT TIMESTAMP '1970-01-01 00:00:00'", seconds(0)),
         CellCase("SELECT TIMESTAMP '2026-11-07 12:34:56'", seconds(instant)),
@@ -245,7 +245,7 @@ struct DuckDBTemporalBehaviourTests {
 
 @Suite("Driver behaviour — decimal cells and binds, 128-bit extremes and scale")
 struct DuckDBDecimalBehaviourTests {
-    // One case per internal storage width (16, 32, 64, 128 bit), then the 38-digit extremes DuckDB allows.
+    /// One case per internal storage width (16, 32, 64, 128 bit), then the 38-digit extremes DuckDB allows.
     static let decimals: [CellCase] = [
         CellCase("SELECT '1.5'::DECIMAL(4,1)", decimal("1.5")),
         CellCase("SELECT '-1.5'::DECIMAL(4,1)", decimal("-1.5")),
@@ -293,8 +293,8 @@ struct DuckDBDecimalBehaviourTests {
         #expect(try await duckDBCell("SELECT '1.50'::DECIMAL(10,2)") == decimal("1.5"))
     }
 
-    // What `SELECT $1` gives back for a bound `Decimal`: the same value, as a DECIMAL. Zero is the one exception: it
-    // is bound as the integer 0 (see `DuckDBDecimalParts`: duckdb-swift aborts the process on a zero decimal).
+    /// What `SELECT $1` gives back for a bound `Decimal`: the same value, as a DECIMAL. Zero is the one exception: it
+    /// is bound as the integer 0 (see `DuckDBDecimalParts`: duckdb-swift aborts the process on a zero decimal).
     static let boundDecimals: [String] = [
         "1.5", "-1.5", "100", "-100", "1e30", "1000000000000000000000000000000", "0.0000000001", "123.456",
         "12345678901234567890123456789012345678", "-12345678901234567890123456789012345678",
@@ -333,8 +333,8 @@ struct DuckDBDecimalBehaviourTests {
 
     @Test("a decimal DuckDB cannot hold is refused, never rounded or truncated")
     func unrepresentableDecimalsAreRefused() async throws {
-        let tooManyDigits = try #require(Decimal(string: "123456789012345678901234567890123456789"))  // 39 digits
-        let tooFine = try #require(Decimal(string: "0.000000000000000000000000000000000000001"))  // scale 39
+        let tooManyDigits = try #require(Decimal(string: "123456789012345678901234567890123456789"))  /// 39 digits
+        let tooFine = try #require(Decimal(string: "0.000000000000000000000000000000000000001"))  /// scale 39
         let tooBig = Decimal(sign: .plus, exponent: 60, significand: 1)
         for value in [tooManyDigits, tooFine, tooBig, Decimal.nan] {
             await #expect(throws: DuckDBSQLError.self, "\(value)") {

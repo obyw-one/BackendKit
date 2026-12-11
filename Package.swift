@@ -1,11 +1,11 @@
 // swift-tools-version: 6.1
-// Dependency direction: BackendKit → CoreKit only, never NetKit, never ShiKit. Docs: docs/ (see README.md).
+/// Dependency direction: BackendKit → CoreKit only, never NetKit, never ShiKit. Docs: docs/ (see README.md).
 import PackageDescription
 
 let duckDBSwiftPlatforms: [Platform] = [.macOS, .iOS, .tvOS, .visionOS]
 let libDuckDBPlatforms: [Platform] = [.linux]
 
-// CDuckDB exists only when the manifest is evaluated on Linux (docs/duckdb.md).
+/// CDuckDB exists only when the manifest is evaluated on Linux (docs/duckdb.md).
 var duckDBLinuxDependencies: [Target.Dependency] = []
 var duckDBLinuxTargets: [Target] = []
 #if os(Linux)
@@ -24,12 +24,12 @@ let package = Package(
         .library(name: "BackendKitDuckDB", targets: ["BackendKitDuckDB"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/obyw-one/CoreKit.git", from: "0.13.0"),
+        .package(url: "https://github.com/obyw-one/CoreKit.git", from: "0.20.0"),
         .package(url: "https://github.com/vapor/postgres-nio.git", from: "1.30.1"),
         .package(url: "https://github.com/vapor/sql-kit.git", from: "3.36.0"),
         .package(url: "https://github.com/vapor/postgres-kit.git", from: "2.17.0"),
         .package(url: "https://github.com/vapor/sqlite-kit.git", from: "4.5.2"),
-        // Exact dev snapshot, no stable 2.x tag exists; must equal DuckDBVersionPins (docs/duckdb.md).
+        /// Exact dev snapshot, no stable 2.x tag exists; must equal DuckDBVersionPins (docs/duckdb.md).
         .package(url: "https://github.com/duckdb/duckdb-swift.git", exact: "2.1.0-dev84836"),
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.65.0"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.5.0"),

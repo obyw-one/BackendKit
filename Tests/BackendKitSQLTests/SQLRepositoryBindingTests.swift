@@ -14,8 +14,8 @@ import Testing
 /// would and records the SQL text and the bound values — the evidence for BR-SQL-01.
 final class RecordingDatabase: SQLDatabase {
     struct Recorded { let sql: String; let binds: [any Encodable & Sendable] }
-    // `SQLDatabase.execute` is synchronous, so an actor cannot sit behind it: a `NIOLockedValueBox` (`Sendable`
-    // without an `@unchecked`) guards the recording.
+    /// `SQLDatabase.execute` is synchronous, so an actor cannot sit behind it: a `NIOLockedValueBox` (`Sendable`
+    /// without an `@unchecked`) guards the recording.
     private let storage = NIOLockedValueBox<[Recorded]>([])
     var recorded: [Recorded] { storage.withLockedValue { $0 } }
 

@@ -83,8 +83,8 @@ public enum ConnectionInjectionRatchet {
         firstChoicePrefixes: [String] = [],
         ownerFiles: Set<String> = []
     ) throws -> ScanResult {
-        // Darwin's `enumerator(atPath:)` is nil for a missing directory; Linux's is not, and would scan
-        // nothing and report a clean tree. Check the directory itself so a wrong root fails loudly everywhere.
+        /// Darwin's `enumerator(atPath:)` is nil for a missing directory; Linux's is not, and would scan
+        /// nothing and report a clean tree. Check the directory itself so a wrong root fails loudly everywhere.
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: sourcesRoot.path, isDirectory: &isDirectory), isDirectory.boolValue,
               let enumerator = FileManager.default.enumerator(atPath: sourcesRoot.path)
@@ -104,7 +104,7 @@ public enum ConnectionInjectionRatchet {
             let filename = (rel as NSString).lastPathComponent
             if exemptFilenames.contains(filename) { continue }
 
-            let posixRel = "Sources/\(rel)"
+            let posixRel = NSString.path(withComponents: ["Sources", rel])
             if ownerFiles.contains(posixRel) { continue }
 
             let url = sourcesRoot.appendingPathComponent(rel)

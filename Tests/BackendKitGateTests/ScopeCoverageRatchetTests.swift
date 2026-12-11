@@ -1,3 +1,4 @@
+import CoreKit
 import CoreKitTestSupport
 import Foundation
 import Testing
@@ -59,7 +60,7 @@ private struct Census: Equatable {
 
 private enum ScopeCoverage {
     /// The glob grammar's own separator (the patterns are written with it), not a path construction.
-    private static let separator = "/"
+    private static let separator = PathVocabulary.wireSeparator
 
     /// `**/` is any directory prefix (or none), `**` any characters, `*` any characters within one component.
     static func matches(_ pattern: String, _ path: String) -> Bool {
@@ -125,7 +126,7 @@ struct ScopeCoverageRatchetTests {
         let rootCount = root.standardizedFileURL.pathComponents.count
         var files: [String: [String]] = [:]
         for case let url as URL in walker where url.pathExtension == "swift" {
-            let relative = url.standardizedFileURL.pathComponents.dropFirst(rootCount).joined(separator: "/")
+            let relative = url.standardizedFileURL.pathComponents.dropFirst(rootCount).joined(separator: PathVocabulary.wireSeparator)
             let text = try String(contentsOf: url, encoding: .utf8)
             files[relative] = declaration.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap {
                 Range($0.range(at: 1), in: text).map { String(text[$0]) }

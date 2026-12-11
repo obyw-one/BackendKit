@@ -99,11 +99,11 @@ public actor SQLRepository<ID: Codable & Hashable & Sendable, Model: Codable & S
     /// `save` silently patch). Saving a model whose field is nil therefore CLEARS that column on an
     /// existing row. For a partial change use `update(_:set:)`.
     public func save(_ id: ID, data: Model) async throws {
-        // `data` carries the id as one of its own columns; `id` is the key the
-        // caller addresses it by. The conflict target is that column.
-        // The update side assigns every column EXCEPT the conflict key(s): assigning the key
-        // is a no-op by definition, and DuckDB refuses it outright ("Can not assign to
-        // column ... because it has a UNIQUE/PRIMARY KEY constraint").
+        /// `data` carries the id as one of its own columns; `id` is the key the
+        /// caller addresses it by. The conflict target is that column.
+        /// The update side assigns every column EXCEPT the conflict key(s): assigning the key
+        /// is a no-op by definition, and DuckDB refuses it outright ("Can not assign to
+        /// column ... because it has a UNIQUE/PRIMARY KEY constraint").
         let updated = try SQLQueryEncoder(nilEncodingStrategy: .asNil).encode(data).map(\.0).filter { !keyColumns.contains($0) }
         try await database.insert(into: table)
             .model(data, nilEncodingStrategy: .asNil)

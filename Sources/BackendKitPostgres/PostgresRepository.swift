@@ -45,8 +45,7 @@ public actor PostgresRepository<ID, Model>: RepositoryProtocol
     private let table: String
     private let idColumn: String
     private let modelColumn: String
-    private let encoder: JSONEncoder
-    private let decoder: JSONDecoder
+    private let codec: any JSONCoding
     private let logger: Logger
 
     // MARK: - Init
@@ -59,9 +58,9 @@ public actor PostgresRepository<ID, Model>: RepositoryProtocol
     ///   - idColumn: the primary-key column. Default: `"id"`.
     ///   - modelColumn: the JSONB column holding the encoded model. Default:
     ///     `"model"`.
-    ///   - encoder / decoder: the JSON codec pair. Defaults use ISO-8601 for
-    ///     dates and preserve keys as declared — a consumer that needs
-    ///     different date semantics passes its own encoder/decoder.
+    ///   - codec: the fleet JSON codec for the model column. Default: CoreKit's
+    ///     `JSONCodec` (ISO-8601 dates, sorted keys); a consumer that needs another
+    ///     flavour passes `JSONCodec(flavour:)` or its own `JSONCoding`.
     ///   - logger: where decode errors go. Default label:
     ///     `"backendkit.postgres.repository"`.
     public init(
@@ -69,16 +68,14 @@ public actor PostgresRepository<ID, Model>: RepositoryProtocol
         table: String,
         idColumn: String = "id",
         modelColumn: String = "model",
-        encoder: JSONEncoder? = nil,
-        decoder: JSONDecoder? = nil,
+        codec: any JSONCoding = JSONCodec(),
         logger: Logger = Logger(label: "backendkit.postgres.repository")
     ) {
         self.client = client
         self.table = table
         self.idColumn = idColumn
         self.modelColumn = modelColumn
-        self.encoder = encoder ?? PostgresRepository.defaultEncoder()
-        self.decoder = decoder ?? PostgresRepository.defaultDecoder()
+        self.codec = codec
         self.logger = logger
     }
 
@@ -137,25 +134,10 @@ public actor PostgresRepository<ID, Model>: RepositoryProtocol
         }
     }
 
-    // MARK: - JSON codec defaults
-
-    public static func defaultEncoder() -> JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.sortedKeys]
-        return encoder
-    }
-
-    public static func defaultDecoder() -> JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }
-
     // MARK: - Private helpers
 
     private func encodeToString(_ model: Model) throws -> String {
-        let data = try encoder.encode(model)
+        let data = try codec.encode(model)
         guard let json = String(data: data, encoding: .utf8) else {
             throw PostgresRepositoryError.invalidPayload("JSON bytes are not valid UTF-8")
         }
@@ -166,6 +148,6 @@ public actor PostgresRepository<ID, Model>: RepositoryProtocol
         guard let data = json.data(using: .utf8) else {
             throw PostgresRepositoryError.invalidPayload("row JSON is not valid UTF-8")
         }
-        return try decoder.decode(Model.self, from: data)
+        return try codec.decode(Model.self, from: data)
     }
 }
