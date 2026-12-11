@@ -61,7 +61,6 @@ struct DuckDBVersionPinTests {
         let script = try Self.packageFile("Scripts/install-libduckdb.sh")
         #expect(script.contains("set -eu"))
         #expect(script.contains("sha256 mismatch"))
-        /// The digest check comes before the archive is opened.
         let check = try #require(script.range(of: "sha256 mismatch"))
         let extract = try #require(script.range(of: "tar -xzf"))
         #expect(check.lowerBound < extract.lowerBound)

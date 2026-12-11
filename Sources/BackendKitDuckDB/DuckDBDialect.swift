@@ -57,7 +57,6 @@ public struct DuckDBDialect: SQLDialect {
 
     public func nestedSubpathExpression(in column: any SQLExpression, for path: [String]) -> (any SQLExpression)? {
         guard !path.isEmpty else { return nil }
-        /// JSONPath with each key quoted, so a key containing `.` or a quote cannot change the path.
         let jsonPath = "$" + path.map { "." + "\"" + $0.replacingOccurrences(of: "\"", with: "\\\"") + "\"" }.joined()
         return SQLFunction("json_extract", args: column, SQLLiteral.string(jsonPath))
     }

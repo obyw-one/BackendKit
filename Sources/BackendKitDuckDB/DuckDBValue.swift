@@ -158,10 +158,6 @@ enum DuckDBValueDecoder {
     static func decode<T: Decodable>(_ type: T.Type, from value: DuckDBValue) throws -> T {
         let codec = JSONCodec()
         if let scalar = try scalar(type, from: value) { return scalar }
-        /// Representation cascade: scalar JSON fragment -> JSON text/blob -> a thrown `typeMismatch`.
-        /// A representation that does not fit is not discarded: the fragment probe's own decode error is
-        /// kept and goes into the final error, so a value that fits no representation says WHY.
-        /// Optionals, RawRepresentable enums and wrappers: through a JSON scalar fragment.
         let fragmentFailure: String
         if let fragment = try fragment(of: value) {
             do {
@@ -172,7 +168,6 @@ enum DuckDBValueDecoder {
         } else {
             fragmentFailure = "the cell has no JSON-fragment form"
         }
-        /// A struct/array stored as JSON text (or blob): its decode error is itself the cause, and propagates.
         switch value {
         case .string(let s): return try codec.decode(T.self, from: Data(s.utf8))
         case .blob(let d): return try codec.decode(T.self, from: d)
@@ -202,7 +197,6 @@ enum DuckDBValueDecoder {
         case .bool(let b): json = b ? "true" : "false"
         case .int(let i): json = String(i)
         case .double(let d):
-            /// JSON has no NaN/Infinity: turning them into `null` would silently change the value.
             guard d.isFinite else { throw DuckDBSQLError.typeMismatch("non-finite double \(d) has no JSON fragment form") }
             json = "\(d)"
         case .decimal(let d): json = "\(d)"
