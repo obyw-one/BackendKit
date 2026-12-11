@@ -8,9 +8,9 @@ import Testing
 // MARK: - SQLConfigEndpointTests
 
 //
-// Spec d3f8a1b2 W5, BR-RP-13: the SQL backing of CoreKit's `ConfigEndpoint`. CoreKit's own conformance suite runs on
 // every reachable engine; the tests after it are what only a table can get wrong.
 
+/// Spec d3f8a1b2 W5, BR-RP-13: the SQL backing of CoreKit's `ConfigEndpoint`. CoreKit's own conformance suite runs on
 @Suite("SQLConfigEndpoint — the AppConfig from a SQL table")
 struct SQLConfigEndpointTests {
 

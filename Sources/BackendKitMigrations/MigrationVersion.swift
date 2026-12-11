@@ -9,7 +9,6 @@
 
 // MigrationVersion.swift — one shipped migration, identified the way the ledger identifies it.
 //
-// Spec: one-migration-runner-one-ledger-2026-10-01 (c8b11718) W5, BR-MIG-11:
 // "The engine-agnostic core lives in shikki-plugin-api. MigrationVersion […]
 // Nothing in it imports a database driver."
 //
@@ -23,6 +22,7 @@ import Foundation
 ///
 /// `name` is the `schema_migrations.version` string a migration registers —
 /// per BR-MIG-04 the filename IS that version, so `048_spec.sql` → `048_spec`.
+/// Spec: one-migration-runner-one-ledger-2026-10-01 (c8b11718) W5, BR-MIG-11:
 public struct MigrationVersion: Hashable, Sendable, Comparable, CustomStringConvertible {
     /// Ledger version string — the filename without `.sql` (and without `.up`).
     public let name: String

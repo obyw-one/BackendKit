@@ -9,7 +9,6 @@
 
 // MigrationManifest.swift — the shipped migration set, read from `migrations/`.
 //
-// Spec: one-migration-runner-one-ledger-2026-10-01 (c8b11718) W5, BR-MIG-11:
 // "The engine-agnostic core lives in shikki-plugin-api. MigrationVersion,
 // MigrationManifest (manifest/registry/snapshot) […]. Nothing in it imports a
 // database driver."
@@ -38,6 +37,7 @@
 import Foundation
 
 /// The shipped migration set and where it was read from.
+/// Spec: one-migration-runner-one-ledger-2026-10-01 (c8b11718) W5, BR-MIG-11:
 public enum MigrationManifest: Sendable {
 
     // MARK: - Where the set came from

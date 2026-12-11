@@ -10,7 +10,6 @@
 // MigrationLedgerContract.swift — the ledger-table contract and the SQL rules
 // every adapter enforces before a file reaches a server.
 //
-// Spec: one-migration-runner-one-ledger-2026-10-01 (c8b11718) W5, BR-MIG-11:
 // "the naming + ledger rules, the ledger-table contract (table name and
 // quoting as parameters, DDL owned by the kit), `missing(shipped:applied:)`"
 //
@@ -39,6 +38,7 @@ import Foundation
 /// Table name and quoting are parameters, but the DDL is owned by the kit:
 /// an adapter never writes its own `CREATE TABLE`, and the shape every
 /// consumer reads is identical.
+/// Spec: one-migration-runner-one-ledger-2026-10-01 (c8b11718) W5, BR-MIG-11:
 public struct MigrationLedgerContract: Sendable, Equatable {
     /// The ledger table's identifier. Default is `schema_migrations`, the
     /// name the fleet already runs on; a plugin or test may name its own.
@@ -88,7 +88,6 @@ public struct MigrationLedgerContract: Sendable, Equatable {
 
 // MARK: - MigrationLedger — static verification of what a .sql file declares
 //
-// Spec: one-migration-runner-one-ledger-2026-10-01 (c8b11718) W2 verbatim,
 //       moved into the engine-agnostic kit by W5.
 //
 // WHY THIS EXISTS. `048_spec.sql` registered itself in `schema_migrations` as
@@ -108,6 +107,7 @@ public struct MigrationLedgerContract: Sendable, Equatable {
 /// Static verification of what a migration file does to `schema_migrations`.
 ///
 /// Pure: no database, no I/O beyond the string it is handed.
+/// Spec: one-migration-runner-one-ledger-2026-10-01 (c8b11718) W2 verbatim,
 public enum MigrationLedger: Sendable {
 
     /// A header line widening what a file may register, e.g.
@@ -282,7 +282,7 @@ public enum MigrationLedger: Sendable {
     /// next compat branch out.
     public static func verifyAll(in directory: URL) throws {
         for version in try MigrationManifest.versions(in: directory) {
-            let url = directory.appendingPathComponent(version.fileName)
+            let url = directory.appending(path: version.fileName)
             let sql = try String(contentsOf: url, encoding: .utf8)
             try verify(fileNamed: version.fileName, sql: sql)
         }
@@ -372,10 +372,10 @@ public enum MigrationLedger: Sendable {
                 lower.range(of: " then", range: ifRange.upperBound..<lower.endIndex)?.lowerBound
                 ?? lower.endIndex
             let condition = lower[ifRange.upperBound..<tail]
-            // A plpgsql `IF … THEN` condition holds no statement terminator.
-            // This is what tells a branch apart from `CREATE TABLE IF NOT
-            // EXISTS`, whose "condition" would otherwise run to the end of
-            // the file.
+            /// A plpgsql `IF … THEN` condition holds no statement terminator.
+            /// This is what tells a branch apart from `CREATE TABLE IF NOT
+            /// EXISTS`, whose "condition" would otherwise run to the end of
+            /// the file.
             if condition.contains(";") { continue }
             if condition.contains("schema_migrations"), condition.contains("select") {
                 return collapse(String(body[ifRange.lowerBound..<tail]))
@@ -399,8 +399,8 @@ public enum MigrationLedger: Sendable {
             if token.isEmpty || ["any", "null", "excluded", "current_setting"].contains(token) {
                 continue
             }
-            // A qualified column (`g.version = k.version`) is a join, not a
-            // lookup.
+            /// A qualified column (`g.version = k.version`) is a join, not a
+            /// lookup.
             if rest.dropFirst(token.count).first == "." { continue }
             return "version = \(token)"
         }
@@ -413,9 +413,9 @@ public enum MigrationLedger: Sendable {
         sql.split(separator: "\n", omittingEmptySubsequences: false)
             .map { line -> String in
                 guard let marker = line.range(of: "--") else { return String(line) }
-                // A `--` inside a string literal is not a comment. Treating
-                // one as a comment would only ever make this check stricter,
-                // never laxer.
+                /// A `--` inside a string literal is not a comment. Treating
+                /// one as a comment would only ever make this check stricter,
+                /// never laxer.
                 let before = line[line.startIndex..<marker.lowerBound]
                 guard before.filter({ $0 == "'" }).count % 2 == 0 else { return String(line) }
                 return String(before)

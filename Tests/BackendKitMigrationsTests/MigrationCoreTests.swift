@@ -1,7 +1,6 @@
 // MigrationManifestTests.swift — the engine-agnostic migration core, verified
 // without a database.
 //
-// Spec: one-migration-runner-one-ledger-2026-10-01 (c8b11718) W5. These tests
 // are "`MigrationManifestTests + MigrationLedgerTests` from ShikkiMCP, minus
 // the Postgres apply" (spec Phase 5b, W5 Tests block).
 //
@@ -20,6 +19,7 @@ import Testing
 
 @testable import BackendKitMigrations
 
+/// Spec: one-migration-runner-one-ledger-2026-10-01 (c8b11718) W5. These tests
 private let testPaths = MigrationTestPaths()
 
 /// Scratch locations under the package's own `.tests/` (CoreKit `TestScratch`). A sandbox name is
@@ -29,7 +29,7 @@ private struct MigrationTestPaths: Sendable {
     private let scratch = TestScratch.forPackage()
 
     func sandbox(_ label: String) -> URL {
-        scratch.scratchRoot(scope: "migration-core").appendingPathComponent("\(label)-\(UUID().uuidString)")
+        scratch.scratchRoot(scope: "migration-core").appending(path: "\(label)-\(UUID().uuidString)")
     }
 
     func discard(_ url: URL) {
@@ -53,7 +53,7 @@ struct MigrationManifestTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         for name in names {
             try "-- fixture\n".write(
-                to: dir.appendingPathComponent(name), atomically: true, encoding: .utf8)
+                to: dir.appending(path: name), atomically: true, encoding: .utf8)
         }
         return dir
     }
@@ -64,11 +64,11 @@ struct MigrationManifestTests {
         let root = testPaths.sandbox("bundle-\(scope)").appendingPathExtension("bundle")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         if let names {
-            let migrations = root.appendingPathComponent("migrations", isDirectory: true)
+            let migrations = root.appending(path: "migrations", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: migrations, withIntermediateDirectories: true)
             for name in names {
                 try "-- fixture\n".write(
-                    to: migrations.appendingPathComponent(name), atomically: true, encoding: .utf8)
+                    to: migrations.appending(path: name), atomically: true, encoding: .utf8)
             }
         }
         guard let bundle = Bundle(url: root) else {
@@ -83,9 +83,9 @@ struct MigrationManifestTests {
 
     @Test("MigrationVersion sorts by ordinal, not lexically like the ledger")
     func versionsOrderByNumber() throws {
-        // The ledger sorts lexically, which is why `0040_launch_requests`
-        // sorts between `003_` and `004_` there (spec §1.3). The manifest
-        // must not.
+        /// The ledger sorts lexically, which is why `0040_launch_requests`
+        /// sorts between `003_` and `004_` there (spec §1.3). The manifest
+        /// must not.
         let dir = try plant(
             ["0040_launch_requests.sql", "004_orchestrator.sql", "003_pipeline.sql"],
             scope: "manifest-ordering")
@@ -99,7 +99,7 @@ struct MigrationManifestTests {
 
     @Test("MigrationVersion identity: a filename reduces to its ledger version")
     func migrationVersionIdentity() {
-        // The filename IS the ledger version (BR-MIG-04).
+        /// The filename IS the ledger version (BR-MIG-04).
         let v = MigrationVersion(name: "048_spec", ordinal: 48, fileName: "048_spec.sql")
         #expect(v.description == "048_spec")
         #expect(v.fileName == v.name + ".sql")
@@ -116,9 +116,9 @@ struct MigrationManifestTests {
 
         let before = try MigrationManifest.versions(in: dir).count
 
-        // The whole change: one file on disk. No Swift source is edited.
+        /// The whole change: one file on disk. No Swift source is edited.
         try "-- 051\n".write(
-            to: dir.appendingPathComponent("051_ledger_reconcile.sql"),
+            to: dir.appending(path: "051_ledger_reconcile.sql"),
             atomically: true, encoding: .utf8)
 
         let after = try MigrationManifest.versions(in: dir).count
@@ -149,8 +149,8 @@ struct MigrationManifestTests {
             _ = try MigrationManifest.versions(in: bad)
         }
 
-        // Four files sharing `0002` is the live shape of the dead directory
-        // W3 deletes (§1.1). The manifest names the collision.
+        /// Four files sharing `0002` is the live shape of the dead directory
+        /// W3 deletes (§1.1). The manifest names the collision.
         let dupes = try plant(
             ["0002_audit.sql", "0002_consent.sql", "0003_other.sql"],
             scope: "manifest-dupes")
@@ -218,11 +218,11 @@ struct MigrationManifestTests {
     func directoryNameIsHonouredAndAFileIsRefused() throws {
         let bundle = try plantBundle(migrations: nil, scope: "bundle-named")
         defer { cleanUp(bundle.bundleURL) }
-        let schema = bundle.bundleURL.appendingPathComponent("schema", isDirectory: true)
+        let schema = bundle.bundleURL.appending(path: "schema", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: schema, withIntermediateDirectories: true)
-        try "-- fixture\n".write(to: schema.appendingPathComponent("080_c.sql"), atomically: true, encoding: .utf8)
+        try "-- fixture\n".write(to: schema.appending(path: "080_c.sql"), atomically: true, encoding: .utf8)
         try "not a directory".write(
-            to: bundle.bundleURL.appendingPathComponent("migrations"), atomically: true, encoding: .utf8)
+            to: bundle.bundleURL.appending(path: "migrations"), atomically: true, encoding: .utf8)
 
         #expect(MigrationManifest.resolve(bundle: bundle, directoryName: "schema").versions.map(\.name) == ["080_c"])
         #expect(MigrationManifest.migrationsDirectory(in: bundle) == nil, "a plain file named migrations is not the resource")
@@ -239,15 +239,15 @@ struct MigrationManifestTests {
         let resolution = MigrationManifest.Resolution(
             versions: shipped, source: .scanned(path: "/dev/null"))
 
-        // An empty ledger: every shipped version is missing.
+        /// An empty ledger: every shipped version is missing.
         #expect(resolution.missing(applied: []) == ["048_spec", "049_rename", "050_rev"])
 
-        // A ledger that has grown past shipped — a count would refuse this,
-        // identity does not (BR-MIG-08, panel e7061336 Critical).
+        /// A ledger that has grown past shipped — a count would refuse this,
+        /// identity does not (BR-MIG-08, panel e7061336 Critical).
         let bigger: Set<String> = ["000_old", "001_old", "048_spec", "049_rename", "050_rev"]
         #expect(resolution.missing(applied: bigger).isEmpty)
 
-        // A ledger missing one shipped name — degraded, identified by name.
+        /// A ledger missing one shipped name — degraded, identified by name.
         let missing_one: Set<String> = ["048_spec", "050_rev"]
         #expect(resolution.missing(applied: missing_one) == ["049_rename"])
     }
@@ -286,7 +286,7 @@ struct MigrationLedgerVerificationTests {
 
     @Test("branching on the ledger — 048's original defect — is refused")
     func branchingOnTheLedgerIsRefused() throws {
-        // Verbatim structure of the removed compat branch.
+        /// Verbatim structure of the removed compat branch.
         let original = """
             BEGIN;
             DO $migration$
@@ -305,8 +305,8 @@ struct MigrationLedgerVerificationTests {
         let violation = #expect(throws: MigrationLedger.Violation.self) {
             try MigrationLedger.verify(fileNamed: "048_spec.sql", sql: original)
         }
-        // Refused for the branch, which is the cause, rather than for the
-        // version literal, which is only the symptom.
+        /// Refused for the branch, which is the cause, rather than for the
+        /// version literal, which is only the symptom.
         guard case .branchesOnLedger = try #require(violation) else {
             Issue.record("refused for the wrong reason: \(String(describing: violation))")
             return
@@ -315,21 +315,21 @@ struct MigrationLedgerVerificationTests {
 
     @Test("the other four ways to lie to the ledger are each refused")
     func theRemainingLedgerViolationsAreRefused() throws {
-        // A migration that never records itself re-applies on every run.
+        /// A migration that never records itself re-applies on every run.
         let registersNothing = "CREATE TABLE IF NOT EXISTS t (id INT);"
         #expect(throws: MigrationLedger.Violation.self) {
             try MigrationLedger.verify(fileNamed: "060_thing.sql", sql: registersNothing)
         }
 
-        // A version assembled with `||` is invisible to both the runner and
-        // grep.
+        /// A version assembled with `||` is invisible to both the runner and
+        /// grep.
         let assembled = "INSERT INTO schema_migrations(version) VALUES ('060_thi' || 'ng');"
         #expect(throws: MigrationLedger.Violation.self) {
             try MigrationLedger.verify(fileNamed: "060_thing.sql", sql: assembled)
         }
 
-        // A predicate whose value is not in the file cannot be read from the
-        // file.
+        /// A predicate whose value is not in the file cannot be read from the
+        /// file.
         let nonLiteral = """
             DO $m$ DECLARE v text := 'x'; BEGIN
                 DELETE FROM schema_migrations WHERE version = v;
@@ -340,8 +340,8 @@ struct MigrationLedgerVerificationTests {
             try MigrationLedger.verify(fileNamed: "060_thing.sql", sql: nonLiteral)
         }
 
-        // An unjustified `@ledger-registers:` directive — the widening with
-        // no reason given.
+        /// An unjustified `@ledger-registers:` directive — the widening with
+        /// no reason given.
         let unjustified = """
             -- @ledger-registers: 048_spec
             INSERT INTO schema_migrations(version) VALUES ('052_ledger_reconcile');
@@ -365,10 +365,10 @@ struct MigrationLedgerVerificationTests {
         let violation = #expect(throws: MigrationLedger.Violation.self) {
             try MigrationLedger.verify(fileNamed: "052_ledger_reconcile.sql", sql: undeclared)
         }
-        // The UPDATE on another row names a foreign version; the detector
-        // catches that identity defect first, before it even looks at the
-        // header-less mutation. Either is a true refusal; this test asserts
-        // the file is refused.
+        /// The UPDATE on another row names a foreign version; the detector
+        /// catches that identity defect first, before it even looks at the
+        /// header-less mutation. Either is a true refusal; this test asserts
+        /// the file is refused.
         _ = try #require(violation)
     }
 
@@ -445,13 +445,13 @@ struct MigrationLedgerVerificationTests {
         INSERT INTO schema_migrations(version) VALUES ('099_widget')
             ON CONFLICT (version) DO NOTHING;
         """.write(
-            to: dir.appendingPathComponent("099_widget.sql"),
+            to: dir.appending(path: "099_widget.sql"),
             atomically: true, encoding: .utf8)
         try """
         CREATE TABLE IF NOT EXISTS gadget (id INT);
         INSERT INTO schema_migrations(version) VALUES ('100_gadget_v2');
         """.write(
-            to: dir.appendingPathComponent("100_gadget.sql"),
+            to: dir.appending(path: "100_gadget.sql"),
             atomically: true, encoding: .utf8)
 
         #expect(throws: MigrationLedger.Violation.self) {
@@ -507,8 +507,8 @@ struct MigrationLedgerContractTests {
         #expect(
             MigrationLedgerContract.missing(shipped: shipped, applied: ["001_a", "002_b"])
                 == ["003_c"])
-        // A ledger that holds extra, unrecognised versions is NOT refused —
-        // identity names what is missing, not what is foreign.
+        /// A ledger that holds extra, unrecognised versions is NOT refused —
+        /// identity names what is missing, not what is foreign.
         #expect(
             MigrationLedgerContract.missing(
                 shipped: shipped,
@@ -562,11 +562,11 @@ struct MigrationCoreIsFoundationOnlyTests {
 
     @Test("every source file imports Foundation and nothing else")
     func sourcesImportOnlyFoundation() throws {
-        let sources = Self.packageRoot.appendingPathComponent("Sources").appendingPathComponent(Self.coreTarget)
+        let sources = Self.packageRoot.appending(path: "Sources").appending(path: Self.coreTarget)
         let files = try FileManager.default.contentsOfDirectory(atPath: sources.path).filter { $0.hasSuffix(".swift") }
         #expect(files.count == 4, "the migration core is the four files moved from shikki-plugin-api: \(files)")
         for file in files {
-            let text = try String(contentsOf: sources.appendingPathComponent(file), encoding: .utf8)
+            let text = try String(contentsOf: sources.appending(path: file), encoding: .utf8)
             let imports = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { $0.hasPrefix("import ") || $0.hasPrefix("@_exported import ") || $0.hasPrefix("@testable import ") }
             #expect(imports == ["import Foundation"], "\(file) imports \(imports)")
@@ -576,7 +576,7 @@ struct MigrationCoreIsFoundationOnlyTests {
     @Test("Package.swift declares the target with an empty dependency list")
     func manifestDeclaresNoDependency() throws {
         let manifest = try String(
-            contentsOf: Self.packageRoot.appendingPathComponent("Package.swift"), encoding: .utf8)
+            contentsOf: Self.packageRoot.appending(path: "Package.swift"), encoding: .utf8)
         let declaration = try #require(
             manifest.range(of: ".target(\n            name: \"\(Self.coreTarget)\","),
             "the \(Self.coreTarget) target is not declared in Package.swift")

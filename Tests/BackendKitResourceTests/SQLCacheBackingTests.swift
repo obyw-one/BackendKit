@@ -43,7 +43,7 @@ struct SQLCacheBackingTests {
                 #expect(try await backing.fetch("spec-evidence")?.data == Data(node.description.utf8))
                 #expect(try await backing.entries() == ["spec-evidence"], "node \(node) lists another node's rows")
             }
-            // A consolidation step reads another node's rows by scoping the same backing.
+            /// A consolidation step reads another node's rows by scoping the same backing.
             let consolidating = ResourceBackingHarness.backing(session, node: "mac-a").scoped(to: "mac-b")
             #expect(try await consolidating.fetch("spec-evidence")?.data == Data("mac-b".utf8))
             #expect(try await consolidating.delete("spec-evidence"))
@@ -68,7 +68,7 @@ struct SQLCacheBackingTests {
     @Test("an overwrite keeps one row and moves modified forward", arguments: ResourceEngine.available)
     func overwriteMovesModified(engine: ResourceEngine) async throws {
         try await engine.open().use { session in
-            // Two backings over one table, one clock a minute ahead of the other: the same entry, written twice.
+            /// Two backings over one table, one clock a minute ahead of the other: the same entry, written twice.
             let start = Date(timeIntervalSince1970: 1_800_000_000)
             func backing(at moment: Date) -> SQLCacheBacking {
                 SQLCacheBacking(

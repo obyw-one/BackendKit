@@ -13,8 +13,8 @@ import Testing
 // applying a migrations FOLDER twice. The SQL in the folder is deliberately the portable subset: the store is
 // what is under test, not a dialect.
 
-// Serialized: the folder's files register into the literal `schema_migrations` (the kit's ledger rules read that name) and
-// create `notes`, so two tests on one live Postgres database must not overlap. SQLite and DuckDB are private per test.
+/// Serialized: the folder's files register into the literal `schema_migrations` (the kit's ledger rules read that name) and
+/// create `notes`, so two tests on one live Postgres database must not overlap. SQLite and DuckDB are private per test.
 @Suite("SQLMigrationStore — a migrations folder applies once, on every engine", .serialized)
 struct SQLMigrationStoreTests {
 
@@ -51,7 +51,7 @@ struct SQLMigrationStoreTests {
     private func makeFolder(_ files: [(name: String, sql: String)]) throws -> URL {
         let directory = try Self.scratch.makeScratchDir(scope: "migration-store")
         for file in files {
-            try file.sql.write(to: directory.appendingPathComponent(file.name), atomically: true, encoding: .utf8)
+            try file.sql.write(to: directory.appending(path: file.name), atomically: true, encoding: .utf8)
         }
         return directory
     }
@@ -118,7 +118,7 @@ struct SQLMigrationStoreTests {
             try """
             INSERT INTO notes (id, title) VALUES ('c', 'gamma');
             INSERT INTO schema_migrations (version) VALUES ('0011_more');
-            """.write(to: directory.appendingPathComponent("0011_more.sql"), atomically: true, encoding: .utf8)
+            """.write(to: directory.appending(path: "0011_more.sql"), atomically: true, encoding: .utf8)
             let shipped = try MigrationManifest.versions(in: directory)
             #expect(try await store.missing(from: shipped) == ["0011_more"])
             let run = try await store.applyAll(in: directory)
@@ -143,7 +143,7 @@ struct SQLMigrationStoreTests {
         defer { removeFolder(directory) }
         try await withStore(engine) { session, store, _ in
             do {
-                try await store.applyMigration(at: directory.appendingPathComponent("0001_broken.sql"))
+                try await store.applyMigration(at: directory.appending(path: "0001_broken.sql"))
                 Issue.record("a broken migration was reported as applied")
             } catch MigrationApplyError.driverFailed(let file, let underlying) {
                 #expect(file == "0001_broken.sql")
@@ -155,10 +155,10 @@ struct SQLMigrationStoreTests {
             await #expect(throws: (any Error).self, "the table of a rolled-back file survived") {
                 _ = try await session.database.select().column("id").from("notes").all()
             }
-            // The connection is usable again: a good migration applies right after the failure.
+            /// The connection is usable again: a good migration applies right after the failure.
             try "CREATE TABLE notes (id TEXT PRIMARY KEY, title TEXT NOT NULL);\nINSERT INTO schema_migrations (version) VALUES ('0002_good');\n"
-                .write(to: directory.appendingPathComponent("0002_good.sql"), atomically: true, encoding: .utf8)
-            let outcome = try await store.applyMigration(at: directory.appendingPathComponent("0002_good.sql"))
+                .write(to: directory.appending(path: "0002_good.sql"), atomically: true, encoding: .utf8)
+            let outcome = try await store.applyMigration(at: directory.appending(path: "0002_good.sql"))
             #expect(outcome.applied && outcome.gained == ["0002_good"])
         }
     }
@@ -174,7 +174,7 @@ struct SQLMigrationStoreTests {
         defer { removeFolder(directory) }
         try await withStore(engine) { session, store, _ in
             await #expect(throws: MigrationApplyError.self) {
-                try await store.applyMigration(at: directory.appendingPathComponent("0001_liar.sql"))
+                try await store.applyMigration(at: directory.appending(path: "0001_liar.sql"))
             }
             await #expect(throws: (any Error).self, "the refused file's table was created anyway") {
                 _ = try await session.database.select().column("id").from("notes").all()
@@ -198,7 +198,7 @@ struct SQLMigrationStoreTests {
             try await session.createLedger(contract)
             try await session.database.insert(into: contract.tableName).columns(["version"]).values(SQLBind("0001_x")).run()
             #expect(try await store.appliedMigrationVersions() == ["0001_x"])
-            // The default timestamp was filled by the engine.
+            /// The default timestamp was filled by the engine.
             let rows = try await session.database.select().column("applied_at").from(contract.tableName).all()
             let stamp = try #require(try rows.first?.decode(column: "applied_at", as: String.self))
             #expect(!stamp.isEmpty)

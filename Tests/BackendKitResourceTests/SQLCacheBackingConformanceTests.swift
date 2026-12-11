@@ -7,9 +7,9 @@ import Testing
 // MARK: - SQLCacheBackingConformanceTests
 
 //
-// Spec d3f8a1b2 W4, T-11: CoreKit's two conformance suites, unchanged, over a database table. SQLite and DuckDB run
 // everywhere; Postgres joins them when BACKENDKIT_LIVE_TESTS=1 points at a live server (libpq variables).
 
+/// Spec d3f8a1b2 W4, T-11: CoreKit's two conformance suites, unchanged, over a database table. SQLite and DuckDB run
 @Suite("SQLCacheBacking — CoreKit's cache conformance suites on every reachable engine (T-11)")
 struct SQLCacheBackingConformanceTests {
 

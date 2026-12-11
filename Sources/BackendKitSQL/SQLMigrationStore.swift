@@ -21,7 +21,7 @@ public enum SQLMigrationLedger {
 
     /// The table definition; pass it to `SQLiteSQLHost.createStrictTable(_:_:)` or ``create(on:contract:)``.
     public static func configure(_ builder: SQLCreateTableBuilder) -> SQLCreateTableBuilder {
-        // `CURRENT_TIMESTAMP` is a keyword, not a call: valid, and the same, on every engine.
+        /// `CURRENT_TIMESTAMP` is a keyword, not a call: valid, and the same, on every engine.
         let now: any SQLExpression = SQLRaw("CURRENT_TIMESTAMP")
         return builder
             .column(Column.version.rawValue, type: .text, .primaryKey(autoIncrement: false), .notNull)
@@ -134,7 +134,7 @@ public actor SQLMigrationStore: MigrationStore {
         do {
             after = try await Self.readVersions(database, contract: contract)
         } catch {
-            // The statements committed but the ledger cannot be read: a defect a catch around only the DDL would hide.
+            /// The statements committed but the ledger cannot be read: a defect a catch around only the DDL would hide.
             throw MigrationApplyError.ledgerUnreadable(file: fileName, underlying: error)
         }
         return MigrationApplyOutcome(
@@ -149,7 +149,7 @@ public actor SQLMigrationStore: MigrationStore {
     public func applyAll(in directory: URL) async throws -> [MigrationApplyOutcome] {
         var outcomes: [MigrationApplyOutcome] = []
         for version in try MigrationManifest.versions(in: directory) {
-            outcomes.append(try await applyMigration(at: directory.appendingPathComponent(version.fileName)))
+            outcomes.append(try await applyMigration(at: directory.appending(path: version.fileName)))
         }
         return outcomes
     }

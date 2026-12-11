@@ -9,7 +9,6 @@
 
 // MigrationStore.swift — the one protocol every migration adapter conforms to.
 //
-// Spec: one-migration-runner-one-ledger-2026-10-01 (c8b11718) W5, BR-MIG-11
 // (the protocol lives in the engine-agnostic kit) and BR-MIG-12 (adapters
 // stay beside their driver and conform to one protocol):
 // "`MigrationStore` (read applied set, apply one file transactionally, report
@@ -28,6 +27,7 @@ import Foundation
 /// `gained` and `lost` carry the identity delta (BR-MIG-08). A no-op apply —
 /// the migration was already recorded — has `applied == false`,
 /// `gained.isEmpty`, `lost.isEmpty`.
+/// Spec: one-migration-runner-one-ledger-2026-10-01 (c8b11718) W5, BR-MIG-11
 public struct MigrationApplyOutcome: Sendable, Equatable {
     /// The ledger version this file is responsible for (the filename stem).
     public let version: String

@@ -114,7 +114,7 @@ public struct SQLCacheBacking: CacheBacking {
 
     public func put(_ data: Data, as entry: String) async throws {
         try validate(entry)
-        // One statement, so a reader sees the old row or the new one, never half of a write.
+        /// One statement, so a reader sees the old row or the new one, never half of a write.
         try await database.insert(into: table)
             .columns(Column.allCases.map(\.rawValue))
             .values(
