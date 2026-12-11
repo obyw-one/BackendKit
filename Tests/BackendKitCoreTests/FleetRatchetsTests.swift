@@ -41,7 +41,6 @@ struct FleetRatchetsTests {
     func taskDeadlineRatchetIsWired() throws {
         let tree = try Self.scratch.makeScratchDir(scope: "fleet-ratchets")
         defer { try? Self.scratch.removeScratchDir(tree) }
-        /// Spelled in two pieces so this file does not trip the ratchet it exercises.
         let banned = "try await Task." + "sleep(for: .seconds(1))"
         try "func wait() async throws {\n    \(banned)\n}\n"
             .write(to: tree.appending(path: "Waiter.swift"), atomically: true, encoding: .utf8)

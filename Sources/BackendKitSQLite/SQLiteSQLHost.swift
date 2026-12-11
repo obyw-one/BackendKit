@@ -66,11 +66,9 @@ public actor SQLiteSQLHost {
         }
         let connection = try await SQLiteConnection.open(storage: sqliteStorage, logger: logger)
         if let journalMode {
-            /// The engine's own pragma, issued here so no consumer writes a SQL string for it.
             do {
                 _ = try await connection.query("PRAGMA journal_mode=\(journalMode.rawValue)")
             } catch {
-                /// The PRAGMA's error is the one the caller needs; a failed close on top of it is logged, not dropped.
                 await Self.logFailure(of: { try await connection.close() }, logger: logger, context: "after a failed journal_mode PRAGMA")
                 throw error
             }
@@ -142,7 +140,6 @@ public actor SQLiteSQLHost {
 
     /// Close the connection. Call once, before the host is dropped.
     public func shutdown() async throws {
-        /// Check and claim with no suspension between them: the actor admits no other caller in that window.
         guard !closing else { return }
         closing = true
         try await connection.close()

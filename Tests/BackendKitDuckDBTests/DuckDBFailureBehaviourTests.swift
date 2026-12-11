@@ -213,7 +213,6 @@ struct DuckDBLifecycleBehaviourTests {
                 try await group.waitForAll()
             }
             let total = try await engine.run(sql: "SELECT count(*), sum(id) FROM hits", binds: [])
-            /// sum() of an INTEGER column is a HUGEINT, which is carried as text.
             #expect(total.first?.values == [.int(200), .string("19900")])
         }
     }

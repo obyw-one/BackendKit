@@ -83,14 +83,7 @@ public enum ConnectionInjectionRatchet {
         firstChoicePrefixes: [String] = [],
         ownerFiles: Set<String> = []
     ) throws -> ScanResult {
-        /// Darwin's `enumerator(atPath:)` is nil for a missing directory; Linux's is not, and would scan
-        /// nothing and report a clean tree. Check the directory itself so a wrong root fails loudly everywhere.
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: sourcesRoot.path, isDirectory: &isDirectory), isDirectory.boolValue,
-              let enumerator = FileManager.default.enumerator(atPath: sourcesRoot.path)
-        else {
-            throw RatchetError("no Sources dir at \(sourcesRoot.path)")
-        }
+        let enumerator = try Self.enumeratorOfExistingDirectory(sourcesRoot)
 
         let fieldAccessPattern = try Self.makeFieldAccessRegex(configTypeNames: configTypeNames)
         let envKeyPattern = try Self.makeEnvKeyRegex(prefixes: firstChoicePrefixes)
@@ -130,6 +123,17 @@ public enum ConnectionInjectionRatchet {
     }
 
     // MARK: - Regex builders
+
+    /// Darwin's `enumerator(atPath:)` is nil for a missing directory; Linux's is not, and would report a clean tree.
+    private static func enumeratorOfExistingDirectory(_ root: URL) throws -> FileManager.DirectoryEnumerator {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue,
+              let enumerator = FileManager.default.enumerator(atPath: root.path)
+        else {
+            throw RatchetError("no Sources dir at \(root.path)")
+        }
+        return enumerator
+    }
 
     private static func makeFieldAccessRegex(configTypeNames: [String]) throws -> NSRegularExpression {
         let alternation = configTypeNames.map(NSRegularExpression.escapedPattern(for:)).joined(

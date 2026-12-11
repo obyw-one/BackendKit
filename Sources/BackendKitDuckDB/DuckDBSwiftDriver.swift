@@ -118,8 +118,6 @@ final class DuckDBSwiftDriver: DuckDBDriverProtocol {
         let columnCount = Int(result.columnCount)
         let rowCount = Int(result.rowCount)
         guard columnCount > 0 else { return [] }
-        /// Every column is read even when there are no rows, so an undecoded column type is refused by the query's
-        /// shape, not by whether it happened to return data.
         let names = (0..<columnCount).map { result.columnName(at: DBInt($0)) }
         let cells = try (0..<columnCount).map { try values(of: result.column(at: DBInt($0)), named: names[$0], rows: rowCount) }
         return (0..<rowCount).map { row in
@@ -132,7 +130,6 @@ final class DuckDBSwiftDriver: DuckDBDriverProtocol {
     }
 
     private static func values(of column: Column<Void>, named name: String, rows: Int) throws -> [DuckDBValue] {
-        /// A column that is only NULL (DuckDB's NULL type: `SELECT NULL`, or a NULL parameter) has no data to read.
         if column.underlyingDatabaseType.rawValue == Self.nullTypeID { return [DuckDBValue](repeating: .null, count: rows) }
         if let values = integerValues(of: column, rows: rows) ?? temporalValues(of: column, rows: rows) ?? otherValues(of: column, rows: rows) {
             return values
