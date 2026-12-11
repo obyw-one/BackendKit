@@ -27,7 +27,6 @@ struct ResourceChainTests {
             #expect(await first.bootstrap() == .fetched)
             #expect(await first.currentConfig == expected)
 
-            /// The source goes away; a new launch starts from the SQL cache alone.
             let gone = SQLConfigEndpoint(database: session.database, table: "no_such_table_\(UUID().uuidString.prefix(8).lowercased())")
             let second = AppConfigService(query: query, endpoint: gone, cache: cache)
             #expect(await second.bootstrap() == .usingCache)

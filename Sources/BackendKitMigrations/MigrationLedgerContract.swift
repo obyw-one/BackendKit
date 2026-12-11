@@ -372,11 +372,7 @@ public enum MigrationLedger: Sendable {
                 lower.range(of: " then", range: ifRange.upperBound..<lower.endIndex)?.lowerBound
                 ?? lower.endIndex
             let condition = lower[ifRange.upperBound..<tail]
-            /// A plpgsql `IF … THEN` condition holds no statement terminator.
-            /// This is what tells a branch apart from `CREATE TABLE IF NOT
-            /// EXISTS`, whose "condition" would otherwise run to the end of
-            /// the file.
-            if condition.contains(";") { continue }
+            if !isBranchCondition(condition) { continue }
             if condition.contains("schema_migrations"), condition.contains("select") {
                 return collapse(String(body[ifRange.lowerBound..<tail]))
             }
@@ -399,8 +395,6 @@ public enum MigrationLedger: Sendable {
             if token.isEmpty || ["any", "null", "excluded", "current_setting"].contains(token) {
                 continue
             }
-            /// A qualified column (`g.version = k.version`) is a join, not a
-            /// lookup.
             if rest.dropFirst(token.count).first == "." { continue }
             return "version = \(token)"
         }
@@ -411,15 +405,7 @@ public enum MigrationLedger: Sendable {
     /// `/* */`.
     private static func strippingComments(_ sql: String) -> String {
         sql.split(separator: "\n", omittingEmptySubsequences: false)
-            .map { line -> String in
-                guard let marker = line.range(of: "--") else { return String(line) }
-                /// A `--` inside a string literal is not a comment. Treating
-                /// one as a comment would only ever make this check stricter,
-                /// never laxer.
-                let before = line[line.startIndex..<marker.lowerBound]
-                guard before.filter({ $0 == "'" }).count % 2 == 0 else { return String(line) }
-                return String(before)
-            }
+            .map { codeBeforeLineComment($0) }
             .joined(separator: "\n")
     }
 
@@ -490,4 +476,17 @@ public enum MigrationLedger: Sendable {
     private static func collapse(_ text: String) -> String {
         text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
+}
+
+/// A plpgsql `IF … THEN` condition holds no statement terminator; `CREATE TABLE IF NOT EXISTS` runs on to the next `;`.
+private func isBranchCondition(_ condition: Substring) -> Bool {
+    !condition.contains(";")
+}
+
+/// The line up to a `--` outside a string literal; misreading a `--` inside one only makes the check stricter.
+private func codeBeforeLineComment(_ line: Substring) -> String {
+    guard let marker = line.range(of: "--") else { return String(line) }
+    let before = line[line.startIndex..<marker.lowerBound]
+    guard before.filter({ $0 == "'" }).count % 2 == 0 else { return String(line) }
+    return String(before)
 }

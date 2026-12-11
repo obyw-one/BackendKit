@@ -83,9 +83,6 @@ struct MigrationManifestTests {
 
     @Test("MigrationVersion sorts by ordinal, not lexically like the ledger")
     func versionsOrderByNumber() throws {
-        /// The ledger sorts lexically, which is why `0040_launch_requests`
-        /// sorts between `003_` and `004_` there (spec §1.3). The manifest
-        /// must not.
         let dir = try plant(
             ["0040_launch_requests.sql", "004_orchestrator.sql", "003_pipeline.sql"],
             scope: "manifest-ordering")
@@ -99,7 +96,6 @@ struct MigrationManifestTests {
 
     @Test("MigrationVersion identity: a filename reduces to its ledger version")
     func migrationVersionIdentity() {
-        /// The filename IS the ledger version (BR-MIG-04).
         let v = MigrationVersion(name: "048_spec", ordinal: 48, fileName: "048_spec.sql")
         #expect(v.description == "048_spec")
         #expect(v.fileName == v.name + ".sql")
@@ -116,7 +112,6 @@ struct MigrationManifestTests {
 
         let before = try MigrationManifest.versions(in: dir).count
 
-        /// The whole change: one file on disk. No Swift source is edited.
         try "-- 051\n".write(
             to: dir.appending(path: "051_ledger_reconcile.sql"),
             atomically: true, encoding: .utf8)
@@ -149,8 +144,6 @@ struct MigrationManifestTests {
             _ = try MigrationManifest.versions(in: bad)
         }
 
-        /// Four files sharing `0002` is the live shape of the dead directory
-        /// W3 deletes (§1.1). The manifest names the collision.
         let dupes = try plant(
             ["0002_audit.sql", "0002_consent.sql", "0003_other.sql"],
             scope: "manifest-dupes")
@@ -239,15 +232,11 @@ struct MigrationManifestTests {
         let resolution = MigrationManifest.Resolution(
             versions: shipped, source: .scanned(path: "/dev/null"))
 
-        /// An empty ledger: every shipped version is missing.
         #expect(resolution.missing(applied: []) == ["048_spec", "049_rename", "050_rev"])
 
-        /// A ledger that has grown past shipped — a count would refuse this,
-        /// identity does not (BR-MIG-08, panel e7061336 Critical).
         let bigger: Set<String> = ["000_old", "001_old", "048_spec", "049_rename", "050_rev"]
         #expect(resolution.missing(applied: bigger).isEmpty)
 
-        /// A ledger missing one shipped name — degraded, identified by name.
         let missing_one: Set<String> = ["048_spec", "050_rev"]
         #expect(resolution.missing(applied: missing_one) == ["049_rename"])
     }
@@ -305,8 +294,6 @@ struct MigrationLedgerVerificationTests {
         let violation = #expect(throws: MigrationLedger.Violation.self) {
             try MigrationLedger.verify(fileNamed: "048_spec.sql", sql: original)
         }
-        /// Refused for the branch, which is the cause, rather than for the
-        /// version literal, which is only the symptom.
         guard case .branchesOnLedger = try #require(violation) else {
             Issue.record("refused for the wrong reason: \(String(describing: violation))")
             return
@@ -315,21 +302,16 @@ struct MigrationLedgerVerificationTests {
 
     @Test("the other four ways to lie to the ledger are each refused")
     func theRemainingLedgerViolationsAreRefused() throws {
-        /// A migration that never records itself re-applies on every run.
         let registersNothing = "CREATE TABLE IF NOT EXISTS t (id INT);"
         #expect(throws: MigrationLedger.Violation.self) {
             try MigrationLedger.verify(fileNamed: "060_thing.sql", sql: registersNothing)
         }
 
-        /// A version assembled with `||` is invisible to both the runner and
-        /// grep.
         let assembled = "INSERT INTO schema_migrations(version) VALUES ('060_thi' || 'ng');"
         #expect(throws: MigrationLedger.Violation.self) {
             try MigrationLedger.verify(fileNamed: "060_thing.sql", sql: assembled)
         }
 
-        /// A predicate whose value is not in the file cannot be read from the
-        /// file.
         let nonLiteral = """
             DO $m$ DECLARE v text := 'x'; BEGIN
                 DELETE FROM schema_migrations WHERE version = v;

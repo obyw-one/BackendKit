@@ -57,7 +57,6 @@ enum ResourceEngine: String, CaseIterable, Sendable, CustomStringConvertible {
                 engine: self, database: host.database, cacheTable: cacheTable, configTable: configTable,
                 createLedger: { [database = host.database] in try await SQLMigrationLedger.create(on: database, contract: $0) },
                 close: {
-                    /// Drop what this session made, then close: a live server is shared, so leave nothing behind.
                     try await host.database.drop(table: cacheTable).ifExists().run()
                     try await host.database.drop(table: configTable).ifExists().run()
                     try await host.shutdown()
