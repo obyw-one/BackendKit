@@ -24,7 +24,7 @@ let package = Package(
         .library(name: "BackendKitDuckDB", targets: ["BackendKitDuckDB"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/obyw-one/CoreKit.git", from: "0.13.0"),
+        .package(url: "https://github.com/obyw-one/CoreKit.git", from: "0.20.0"),
         .package(url: "https://github.com/vapor/postgres-nio.git", from: "1.30.1"),
         .package(url: "https://github.com/vapor/sql-kit.git", from: "3.36.0"),
         .package(url: "https://github.com/vapor/postgres-kit.git", from: "2.17.0"),

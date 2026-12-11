@@ -1,4 +1,3 @@
-import CoreKit
 import Foundation
 
 // MARK: - ConnectionInjectionRatchet
@@ -105,7 +104,7 @@ public enum ConnectionInjectionRatchet {
             let filename = (rel as NSString).lastPathComponent
             if exemptFilenames.contains(filename) { continue }
 
-            let posixRel = "Sources" + PathSeparator.wireSeparator + rel
+            let posixRel = NSString.path(withComponents: ["Sources", rel])
             if ownerFiles.contains(posixRel) { continue }
 
             let url = sourcesRoot.appendingPathComponent(rel)

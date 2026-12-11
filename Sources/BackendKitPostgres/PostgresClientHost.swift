@@ -115,10 +115,10 @@ struct ReconnectPolicy: Sendable, Equatable {
     ) async {
         var attempt = 0
         while !Task.isCancelled {
-            let startedAt = clock.now()
+            let startedAt = await clock.now()
             await serve()
             if Task.isCancelled || !reconnect { return }
-            if clock.now().timeIntervalSince(startedAt) >= stableAfter.seconds { attempt = 0 }
+            if await clock.now().timeIntervalSince(startedAt) >= stableAfter.seconds { attempt = 0 }
             attempt += 1
             let delay = delay(afterAttempt: attempt)
             let backoffSeconds = delay.components.seconds

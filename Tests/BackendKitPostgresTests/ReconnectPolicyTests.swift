@@ -43,9 +43,11 @@ struct ReconnectPolicyTests {
         let clock = FakeDrainClock(cancelAfterSleeps: 8)
         let started = ContinuousClock.now
         await ReconnectPolicy(reconnect: true).run(logger: LogCapture().logger(), serve: {}, clock: clock)
-        #expect(clock.sleeps == seconds([2, 4, 8, 16, 32, 60, 60, 60]))
+        let sleeps = await clock.sleeps
+        #expect(sleeps == seconds([2, 4, 8, 16, 32, 60, 60, 60]))
         /// 242 virtual seconds elapsed; the real elapsed time proves nothing slept for real.
-        #expect(clock.now().timeIntervalSince1970 == 242)
+        let now = await clock.now()
+        #expect(now.timeIntervalSince1970 == 242)
         #expect(ContinuousClock.now - started < .seconds(1))
     }
 
@@ -64,7 +66,8 @@ struct ReconnectPolicyTests {
             clock: clock
         )
         /// serves 1, 2 fail fast (waits 2, 4); serve 3 is stable (+120 s) so the ladder restarts: 2, 4, 8; serve 6 again.
-        #expect(clock.sleeps == seconds([2, 4, 120, 2, 4, 8, 120, 2]))
+        let sleeps = await clock.sleeps
+        #expect(sleeps == seconds([2, 4, 120, 2, 4, 8, 120, 2]))
     }
 
     @Test("a serve shorter than the stability window does not reset the ladder")
@@ -76,7 +79,8 @@ struct ReconnectPolicyTests {
             clock: clock
         )
         /// every serve lasts 59 s (< 60 s): the waits climb, interleaved with the serves' own 59 s sleeps.
-        #expect(clock.sleeps == seconds([59, 2, 59, 4]))
+        let sleeps = await clock.sleeps
+        #expect(sleeps == seconds([59, 2, 59, 4]))
     }
 
     @Test("a cancelled backoff stops the loop after exactly one run, with a debug trace and no error")
@@ -136,7 +140,8 @@ struct ReconnectPolicyTests {
             clock: clock
         )
         #expect(await serveCount.count == 1)
-        #expect(clock.sleeps.isEmpty)
+        let sleeps = await clock.sleeps
+        #expect(sleeps.isEmpty)
     }
 }
 
@@ -166,6 +171,7 @@ struct ReconnectPolicyDataTests {
         let clock = FakeDrainClock(cancelAfterSleeps: 4)
         let policy = ReconnectPolicy(reconnect: true, backoff: [.seconds(1), .seconds(3)])
         await policy.run(logger: LogCapture().logger(), serve: {}, clock: clock)
-        #expect(clock.sleeps == seconds([1, 3, 3, 3]))
+        let sleeps = await clock.sleeps
+        #expect(sleeps == seconds([1, 3, 3, 3]))
     }
 }
