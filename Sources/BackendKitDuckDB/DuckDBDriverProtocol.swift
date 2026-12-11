@@ -33,8 +33,8 @@ protocol DuckDBDriverProtocol: AnyObject {
 
 // MARK: - Compile-time selection (the one place the platform split is decided)
 
-// By operating system, matching the two conditional dependencies in Package.swift. Not by `canImport`: a stale
-// module left in a reused build directory makes `canImport(DuckDB)` true on Linux, where it must never be used.
+/// By operating system, matching the two conditional dependencies in Package.swift. Not by `canImport`: a stale
+/// module left in a reused build directory makes `canImport(DuckDB)` true on Linux, where it must never be used.
 #if os(Linux)
 typealias DuckDBPlatformDriver = DuckDBCAPIDriver
 #elseif os(macOS) || os(iOS) || os(tvOS) || os(visionOS)

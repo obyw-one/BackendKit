@@ -1,5 +1,6 @@
 import BackendKitDuckDB
 import BackendKitSQL
+import CoreKit
 import CoreKitTestSupport
 import Foundation
 import SQLKit
@@ -13,12 +14,12 @@ struct Note: Codable, Equatable, Sendable {
     let count: Int
 }
 
-// SQLKit's own driver-conformance suite against the DuckDB driver (spec b4f8c3a1 W3 gate).
-// `SQLBenchmarker.runAllTests()` = testPlanets + testCodable + testEnum + testUpserts +
-// testUnions + testJSONPaths. Each public sub-suite runs on its own so a failure names itself.
-// `testPlanets` is NOT run here; re-verified on DuckDB 2.1.0-dev84836 it still fails on two DuckDB-by-design points:
-// `SELECT * ... GROUP BY id` (no PK functional dependency; Binder Error) and `ALTER TABLE DROP COLUMN` after an index
-// (Dependency Error). `ADD COLUMN` after an index is accepted on 2.x. `DuckDBPlanetsEquivalentTests` replays the rest.
+/// SQLKit's own driver-conformance suite against the DuckDB driver (spec b4f8c3a1 W3 gate).
+/// `SQLBenchmarker.runAllTests()` = testPlanets + testCodable + testEnum + testUpserts +
+/// testUnions + testJSONPaths. Each public sub-suite runs on its own so a failure names itself.
+/// `testPlanets` is NOT run here; re-verified on DuckDB 2.1.0-dev84836 it still fails on two DuckDB-by-design points:
+/// `SELECT * ... GROUP BY id` (no PK functional dependency; Binder Error) and `ALTER TABLE DROP COLUMN` after an index
+/// (Dependency Error). `ADD COLUMN` after an index is accepted on 2.x. `DuckDBPlanetsEquivalentTests` replays the rest.
 final class DuckDBBenchmarkTests: XCTestCase {
     private func withHost(_ body: (SQLBenchmarker) async throws -> Void) async throws {
         let host = try await DuckDBSQLHost.open(storage: .memory)
@@ -38,8 +39,8 @@ final class DuckDBBenchmarkTests: XCTestCase {
     func testJSONPathsConformance() async throws { try await withHost { try await $0.testJSONPaths() } }
 }
 
-// `testPlanets` minus its one `GROUP BY id` over `SELECT *` (DuckDB has no functional-dependency
-// grouping): schema create/alter/index, DEFAULT-key inserts, binds, counts.
+/// `testPlanets` minus its one `GROUP BY id` over `SELECT *` (DuckDB has no functional-dependency
+/// grouping): schema create/alter/index, DEFAULT-key inserts, binds, counts.
 final class DuckDBPlanetsEquivalentTests: XCTestCase {
     func testPlanetsEquivalent() async throws {
         let host = try await DuckDBSQLHost.open(storage: .memory)
@@ -56,8 +57,8 @@ final class DuckDBPlanetsEquivalentTests: XCTestCase {
             .column("galaxyID", type: .bigint, .references("galaxies", "id"))
             .run()
         try await db.alter(table: "planets").column("name", type: .text, .default(SQLLiteral.string("Unnamed Planet"))).run()
-        // DuckDB refuses DROP COLUMN once an index depends on the table (still true on 2.x), so the drop
-        // happens before the index; ADD COLUMN after the unique index is accepted on 2.x, as in SQLKit's testPlanets.
+        /// DuckDB refuses DROP COLUMN once an index depends on the table (still true on 2.x), so the drop
+        /// happens before the index; ADD COLUMN after the unique index is accepted on 2.x, as in SQLKit's testPlanets.
         try await db.alter(table: "planets").column("extra", type: .int).run()
         try await db.alter(table: "planets").dropColumn("extra").run()
         try await db.create(index: "test_index").on("planets").column("id").unique().run()
@@ -71,7 +72,7 @@ final class DuckDBPlanetsEquivalentTests: XCTestCase {
             .where("name", .notEqual, SQLLiteral.null)
             .where { $0.where("name", .equal, SQLBind("Milky Way")).orWhere("name", .equal, SQLBind("Andromeda")) }
             .all()
-        // `name != NULL` is never true in SQL (three-valued logic), on every engine: 0 rows, not 2.
+        /// `name != NULL` is never true in SQL (three-valued logic), on every engine: 0 rows, not 2.
         XCTAssertEqual(found.count, 0)
         let ordered = try await db.select().column("*").from("galaxies")
             .where(SQLColumn("name"), .equal, SQLBind("Milky Way"))
@@ -109,7 +110,7 @@ struct DuckDBRepositoryTests {
         try await repo.save(updated.id, data: updated)
         #expect(try await repo.list() == [updated])
 
-        // Hostile string stored and read back as data; the table survived.
+        /// Hostile string stored and read back as data; the table survived.
         try await repo.save(note.id, data: note)
         #expect(try await repo.get(note.id).title == Self.hostile)
 
@@ -127,10 +128,10 @@ struct DuckDBRepositoryTests {
 
     @Test("file-backed: round-trip, and data persists across a reopen")
     func file() async throws {
-        // Under the package's own `.tests/` (CoreKit `TestScratch`), never `NSTemporaryDirectory()`.
+        /// Under the package's own `.tests/` (CoreKit `TestScratch`), never `NSTemporaryDirectory()`.
         let directory = try Self.scratch.makeScratchDir(scope: "duckdb")
         defer { try? Self.scratch.removeScratchDir(directory) }
-        let path = directory.appendingPathComponent("backendkit-duckdb.db").path
+        let path = directory.appending(path: "backendkit-duckdb.db").path
         let host = try await DuckDBSQLHost.open(storage: .file(path: path))
         do { try await roundTrip(host) } catch { try? await host.shutdown(); throw error }
         let repo = SQLRepository<UUID, Note>(database: host.database, table: "notes")
@@ -173,13 +174,13 @@ struct DuckDBAnalyticsTests {
             Sale(id: 4, category: "books", amount: 20),
             Sale(id: 5, category: "games", amount: 70),
         ]
-        // One JSON object per line: the format DuckDB reads natively.
-        let encoder = JSONEncoder()
-        let lines = try sales.map { try #require(String(bytes: try encoder.encode($0), encoding: .utf8)) }
+        /// One JSON object per line: the format DuckDB reads natively.
+        let codec = JSONCodec()
+        let lines = try sales.map { try #require(String(bytes: try codec.encode($0), encoding: .utf8)) }
         let jsonl = lines.joined(separator: "\n")
         let directory = try Self.scratch.makeScratchDir(scope: "duckdb")
         defer { try? Self.scratch.removeScratchDir(directory) }
-        let path = directory.appendingPathComponent("backendkit-sales.jsonl").path
+        let path = directory.appending(path: "backendkit-sales.jsonl").path
         try jsonl.write(toFile: path, atomically: true, encoding: .utf8)
 
         let host = try await DuckDBSQLHost.open(storage: .memory)

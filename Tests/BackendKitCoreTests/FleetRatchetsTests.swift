@@ -32,7 +32,7 @@ struct FleetRatchetsTests {
 
     @Test("Tests/ has no clock-based Task.sleep")
     func testsHaveNoClockBasedSleep() {
-        let testsRoot = TestPackagePaths.packageRoot().appendingPathComponent("Tests", isDirectory: true)
+        let testsRoot = TestPackagePaths.packageRoot().appending(path: "Tests", directoryHint: .isDirectory)
         let hits = TaskDeadlineRatchet.clockBasedSleeps(in: testsRoot)
         #expect(hits.isEmpty, "clock-based sleep in Tests/ — use CoreKit.TaskDeadline.sleep: \(hits)")
     }
@@ -41,10 +41,10 @@ struct FleetRatchetsTests {
     func taskDeadlineRatchetIsWired() throws {
         let tree = try Self.scratch.makeScratchDir(scope: "fleet-ratchets")
         defer { try? Self.scratch.removeScratchDir(tree) }
-        // Spelled in two pieces so this file does not trip the ratchet it exercises.
+        /// Spelled in two pieces so this file does not trip the ratchet it exercises.
         let banned = "try await Task." + "sleep(for: .seconds(1))"
         try "func wait() async throws {\n    \(banned)\n}\n"
-            .write(to: tree.appendingPathComponent("Waiter.swift"), atomically: true, encoding: .utf8)
+            .write(to: tree.appending(path: "Waiter.swift"), atomically: true, encoding: .utf8)
 
         let hits = TaskDeadlineRatchet.clockBasedSleeps(in: tree)
         #expect(hits.count == 1)
@@ -55,14 +55,14 @@ struct FleetRatchetsTests {
 
     @Test("Tests/ has no counted-depth path walk")
     func testsHaveNoCountedDepthWalk() throws {
-        let testsRoot = TestPackagePaths.packageRoot().appendingPathComponent("Tests", isDirectory: true)
+        let testsRoot = TestPackagePaths.packageRoot().appending(path: "Tests", directoryHint: .isDirectory)
         let hits = try CountedDepthWalkRatchet.scan(testsRoot: testsRoot)
         #expect(hits.isEmpty, "counted-depth path walk in Tests/ — use TestPackagePaths: \(hits)")
     }
 
     @Test("the counted-depth ratchet reports a hand-counted walk in fixture text")
     func countedDepthRatchetIsWired() {
-        let source = "let root = URL(fileURLWithPath: " + "#file" + "Path).deletingLastPathComponent()\n"
+        let source = "let root = URL(fileURLWithPath: " + "#file" + "Path).deletingLast" + "PathComponent()\n"
         let hits = CountedDepthWalkRatchet.scanText(source, at: "Fixture.swift")
         #expect(hits == [CountedDepthWalkRatchet.Hit(file: "Fixture.swift", line: 1)])
     }

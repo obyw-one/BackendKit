@@ -44,7 +44,7 @@ struct ReconnectPolicyTests {
         let started = ContinuousClock.now
         await ReconnectPolicy(reconnect: true).run(logger: LogCapture().logger(), serve: {}, clock: clock)
         #expect(clock.sleeps == seconds([2, 4, 8, 16, 32, 60, 60, 60]))
-        // 242 virtual seconds elapsed; the real elapsed time proves nothing slept for real.
+        /// 242 virtual seconds elapsed; the real elapsed time proves nothing slept for real.
         #expect(clock.now().timeIntervalSince1970 == 242)
         #expect(ContinuousClock.now - started < .seconds(1))
     }
@@ -53,8 +53,8 @@ struct ReconnectPolicyTests {
     func counterResetsAfterAStableConnection() async {
         let clock = FakeDrainClock(cancelAfterSleeps: 8)
         let serveCount = Serves()
-        // Even serves are short outages (virtual time does not move), odd ones are 120 s of healthy connection,
-        // which the clock records as a 120 s sleep of its own.
+        /// Even serves are short outages (virtual time does not move), odd ones are 120 s of healthy connection,
+        /// which the clock records as a 120 s sleep of its own.
         await ReconnectPolicy(reconnect: true).run(
             logger: LogCapture().logger(),
             serve: {
@@ -63,7 +63,7 @@ struct ReconnectPolicyTests {
             },
             clock: clock
         )
-        // serves 1, 2 fail fast (waits 2, 4); serve 3 is stable (+120 s) so the ladder restarts: 2, 4, 8; serve 6 again.
+        /// serves 1, 2 fail fast (waits 2, 4); serve 3 is stable (+120 s) so the ladder restarts: 2, 4, 8; serve 6 again.
         #expect(clock.sleeps == seconds([2, 4, 120, 2, 4, 8, 120, 2]))
     }
 
@@ -75,7 +75,7 @@ struct ReconnectPolicyTests {
             serve: { try? await clock.sleep(for: 59) },
             clock: clock
         )
-        // every serve lasts 59 s (< 60 s): the waits climb, interleaved with the serves' own 59 s sleeps.
+        /// every serve lasts 59 s (< 60 s): the waits climb, interleaved with the serves' own 59 s sleeps.
         #expect(clock.sleeps == seconds([59, 2, 59, 4]))
     }
 

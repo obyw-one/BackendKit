@@ -15,7 +15,7 @@ import Testing
 @Suite("DuckDB version pins — the library that loads is the one that is recorded")
 struct DuckDBVersionPinTests {
     private static func packageFile(_ path: String) throws -> String {
-        try String(contentsOf: TestPackagePaths.packageRoot().appendingPathComponent(path), encoding: .utf8)
+        try String(contentsOf: TestPackagePaths.packageRoot().appending(path: path), encoding: .utf8)
     }
 
     @Test("the DuckDB library loaded on this platform reports exactly the pinned version")
@@ -61,7 +61,7 @@ struct DuckDBVersionPinTests {
         let script = try Self.packageFile("Scripts/install-libduckdb.sh")
         #expect(script.contains("set -eu"))
         #expect(script.contains("sha256 mismatch"))
-        // The digest check comes before the archive is opened.
+        /// The digest check comes before the archive is opened.
         let check = try #require(script.range(of: "sha256 mismatch"))
         let extract = try #require(script.range(of: "tar -xzf"))
         #expect(check.lowerBound < extract.lowerBound)

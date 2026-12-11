@@ -76,8 +76,8 @@ struct ManifestShapeTests {
     @Test("the Postgres drivers are offered on every platform: no platform condition, no compile flag")
     func postgresDriversAreOnEveryPlatform() throws {
         let manifest = try Self.readManifest()
-        // Measured live on macOS, an iOS Simulator, a tvOS Simulator and Linux (2026-11-07; visionOS builds); the gate that
-        // once kept iOS and tvOS out is gone, and must not creep back without the same kind of evidence.
+        /// Measured live on macOS, an iOS Simulator, a tvOS Simulator and Linux (2026-11-07; visionOS builds); the gate that
+        /// once kept iOS and tvOS out is gone, and must not creep back without the same kind of evidence.
         #expect(!manifest.contains("serverPlatforms"))
         #expect(!manifest.contains("BACKENDKIT_POSTGRES"))
         guard let range = Self.range(ofTargetNamed: "BackendKitPostgres", in: manifest) else {
@@ -113,7 +113,7 @@ struct ManifestShapeTests {
     @Test("DuckDB is offered on every platform: duckdb-swift on Apple, the official libduckdb (CDuckDB) on Linux, no gate left")
     func duckDBIsOnEveryPlatform() throws {
         let manifest = try Self.readManifest()
-        // The Linux gate and its flag are gone; the platform lists name which binding each platform uses.
+        /// The Linux gate and its flag are gone; the platform lists name which binding each platform uses.
         #expect(!manifest.contains("duckDBPlatforms"), "the Linux gate on DuckDB is removed; do not bring it back")
         #expect(!manifest.contains("BACKENDKIT_DUCKDB"), "there is no compile flag: the driver is chosen by the operating system")
         let apple = Self.lines(of: manifest, containing: "let duckDBSwiftPlatforms")
@@ -124,7 +124,7 @@ struct ManifestShapeTests {
         #expect(linux.count == 1)
         #expect(linux.first?.contains("[.linux]") == true)
         let duckDBDoc = try String(
-            contentsOf: TestPackagePaths.packageRoot().appendingPathComponent("docs/duckdb.md"),
+            contentsOf: TestPackagePaths.packageRoot().appending(components: "docs", "duckdb.md"),
             encoding: .utf8
         )
         #expect(duckDBDoc.contains("_mantissa"), "docs/duckdb.md must keep naming the upstream failure that keeps duckdb-swift off Linux")
@@ -150,7 +150,7 @@ struct ManifestShapeTests {
         let root = TestPackagePaths.packageRoot()
         let binaryExtensions: Set<String> = ["so", "a", "dylib", "xcframework", "dll", "lib", "zip", "gz"]
         for directory in ["Sources", "Scripts", "Tests"] {
-            guard let walker = FileManager.default.enumerator(at: root.appendingPathComponent(directory), includingPropertiesForKeys: nil) else { continue }
+            guard let walker = FileManager.default.enumerator(at: root.appending(path: directory), includingPropertiesForKeys: nil) else { continue }
             for case let file as URL in walker {
                 #expect(!binaryExtensions.contains(file.pathExtension), "\(file.lastPathComponent) looks like a committed binary or archive")
             }
@@ -175,17 +175,17 @@ struct ManifestShapeTests {
 
     @Test("the facade: one engine over a driver protocol, two drivers, the platform chosen in exactly one place")
     func facadeShape() throws {
-        let sources = TestPackagePaths.packageRoot().appendingPathComponent("Sources/BackendKitDuckDB")
+        let sources = TestPackagePaths.packageRoot().appending(components: "Sources", "BackendKitDuckDB")
         let names = try FileManager.default.contentsOfDirectory(atPath: sources.path)
         #expect(!names.contains("DuckDBUnavailable.swift"), "DuckDB is no longer unavailable anywhere")
-        func text(_ name: String) throws -> String { try String(contentsOf: sources.appendingPathComponent(name), encoding: .utf8) }
-        // Only the two drivers and the selection line know a binding exists.
+        func text(_ name: String) throws -> String { try String(contentsOf: sources.appending(path: name), encoding: .utf8) }
+        /// Only the two drivers and the selection line know a binding exists.
         let bindingFiles = ["DuckDBSwiftDriver.swift", "DuckDBCAPIDriver.swift"]
         for name in names where name.hasSuffix(".swift") && !bindingFiles.contains(name) {
             let source = try text(name)
             #expect(!source.contains("import DuckDB\n") && !source.contains("import CDuckDB"), "\(name) must not import a DuckDB binding: that is the driver's job")
-            // Concurrency is the compiler's to check: the driver is owned by the engine actor, so nothing here needs a lock,
-            // an unchecked Sendable or an unsafe global.
+            /// Concurrency is the compiler's to check: the driver is owned by the engine actor, so nothing here needs a lock,
+            /// an unchecked Sendable or an unsafe global.
             for banned in ["@unchecked", "nonisolated(unsafe)", "NSLock", "DispatchQueue", "Mutex"] {
                 #expect(!source.contains(banned), "\(name) must not use \(banned): own state with an actor")
             }
@@ -205,14 +205,14 @@ struct ManifestShapeTests {
     @Test("the Linux pipeline exists and builds the test targets too")
     func linuxPipelineIsDeclared() throws {
         let pipeline = try String(
-            contentsOf: TestPackagePaths.packageRoot().appendingPathComponent(".woodpecker/linux-build.yml"),
+            contentsOf: TestPackagePaths.packageRoot().appending(components: ".woodpecker", "linux-build.yml"),
             encoding: .utf8
         )
         #expect(pipeline.contains("platform: linux/amd64"))
         #expect(pipeline.contains("swift build --build-tests"))
         #expect(pipeline.contains("swift test --skip-build"))
         #expect(pipeline.contains("manual"))
-        // The DuckDB library is installed, verified, and made visible to both pkg-config and the dynamic loader.
+        /// The DuckDB library is installed, verified, and made visible to both pkg-config and the dynamic loader.
         #expect(pipeline.contains("sh Scripts/install-libduckdb.sh"))
         #expect(pipeline.contains("PKG_CONFIG_PATH") && pipeline.contains("LD_LIBRARY_PATH"))
     }

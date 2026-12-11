@@ -10,7 +10,7 @@ import SQLKitBenchmark
 import Testing
 import XCTest
 
-// SQLKit's own driver-conformance suite against the SQLite driver (spec b4f8c3a1 W2 gate).
+/// SQLKit's own driver-conformance suite against the SQLite driver (spec b4f8c3a1 W2 gate).
 final class SQLiteBenchmarkTests: XCTestCase {
     func testSQLiteDriverConformance() async throws {
         let host = try await SQLiteSQLHost.open(storage: .memory)
@@ -33,7 +33,7 @@ struct SQLiteRepositoryTests {
     /// A fresh `.db` path under the package's own `.tests/` (CoreKit `TestScratch`), never `NSTemporaryDirectory()`.
     private func makeDatabasePath() throws -> (path: String, directory: URL) {
         let directory = try Self.scratch.makeScratchDir(scope: "sqlite")
-        return (directory.appendingPathComponent("backendkit-sqlite.db").path, directory)
+        return (directory.appending(path: "backendkit-sqlite.db").path, directory)
     }
 
     private func roundTrip(_ host: SQLiteSQLHost) async throws {
@@ -47,7 +47,7 @@ struct SQLiteRepositoryTests {
         try await repo.save(updated.id, data: updated)
         #expect(try await repo.list() == [updated])
 
-        // Hostile string stored and read back as data; the table survived.
+        /// Hostile string stored and read back as data; the table survived.
         try await repo.save(note.id, data: note)
         #expect(try await repo.get(note.id).title == Self.hostile)
 
@@ -115,7 +115,7 @@ struct SQLiteConsumerDrivenTests {
     /// A fresh `.db` path under the package's own `.tests/` (CoreKit `TestScratch`), never `NSTemporaryDirectory()`.
     private func makeDatabasePath() throws -> (path: String, directory: URL) {
         let directory = try Self.scratch.makeScratchDir(scope: "sqlite")
-        return (directory.appendingPathComponent("backendkit-sqlite.db").path, directory)
+        return (directory.appending(path: "backendkit-sqlite.db").path, directory)
     }
 
     @Test("a composite key addresses, upserts and deletes by every key column")
@@ -166,14 +166,14 @@ struct SQLiteConsumerDrivenTests {
         await expectFailure { try await repo.save(id, data: Note(id: id, title: "x", count: 2)) }
         try await reader.shutdown()
 
-        let missing = directory.appendingPathComponent("missing.db").path
+        let missing = directory.appending(path: "missing.db").path
         await expectFailure { _ = try await SQLiteSQLHost.open(storage: .readOnlyFile(path: missing)) }
         #expect(!FileManager.default.fileExists(atPath: missing))
     }
 
     @Test("journalMode .wal is applied to a file database")
     func wal() async throws {
-        // The scratch directory also holds the -wal / -shm files the journal mode creates.
+        /// The scratch directory also holds the -wal / -shm files the journal mode creates.
         let (path, directory) = try makeDatabasePath()
         defer { try? Self.scratch.removeScratchDir(directory) }
         let host = try await SQLiteSQLHost.open(storage: .file(path: path), journalMode: .wal)
@@ -214,19 +214,19 @@ struct SQLiteConsumerDrivenTests {
     func strictTable() async throws {
         let host = try await SQLiteSQLHost.open(storage: .memory)
         try await host.createStrictTable("strict_t") { $0.column("n", type: .int, .notNull) }
-        // Idempotent (ifNotExists defaults to true).
+        /// Idempotent (ifNotExists defaults to true).
         try await host.createStrictTable("strict_t") { $0.column("n", type: .int, .notNull) }
         try await host.database.raw("INSERT INTO strict_t (n) VALUES (\(bind: 7))").run()
         do {
             try await host.database.raw("INSERT INTO strict_t (n) VALUES (\(bind: "not-an-int"))").run()
             Issue.record("STRICT table accepted TEXT into an INTEGER column")
         } catch {
-            #expect(error is SQLiteError) // the engine itself refused the write
+            #expect(error is SQLiteError) /// the engine itself refused the write
         }
         let rows = try await host.database.select().column("n").from("strict_t").all()
         #expect(rows.count == 1)
 
-        // Control: the same insert into a plain table is silently accepted (type affinity only).
+        /// Control: the same insert into a plain table is silently accepted (type affinity only).
         try await host.database.raw("CREATE TABLE loose_t (n INTEGER NOT NULL)").run()
         try await host.database.raw("INSERT INTO loose_t (n) VALUES (\(bind: "not-an-int"))").run()
 
@@ -251,7 +251,7 @@ struct SQLiteConsumerDrivenTests {
         }
         #expect(!SQLiteSQLHost.isConstraintViolation(SQLRepositoryError.notFound(idDescription: "x")))
 
-        // The repository's plain insert refuses an existing key; save() still upserts it.
+        /// The repository's plain insert refuses an existing key; save() still upserts it.
         let repo = SQLRepository<UUID, Note>(database: host.database, table: "notes")
         do {
             try await repo.insert(note)

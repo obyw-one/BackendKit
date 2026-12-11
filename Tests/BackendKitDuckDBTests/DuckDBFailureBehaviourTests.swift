@@ -32,7 +32,7 @@ struct DuckDBErrorBehaviourTests {
         var testDescription: String { sql }
     }
 
-    // The fragment is the error CLASS DuckDB prefixes to its message, which both versions share.
+    /// The fragment is the error CLASS DuckDB prefixes to its message, which both versions share.
     static let failures: [FailureCase] = [
         FailureCase(sql: "SELEC 1", fragment: "Parser Error"),
         FailureCase(sql: "SELECT * FROM no_such_table_anywhere", fragment: "Catalog Error"),
@@ -94,7 +94,7 @@ struct DuckDBErrorBehaviourTests {
         let scratch = TestScratch.forPackage()
         let directory = try scratch.makeScratchDir(scope: "duckdb")
         defer { try? scratch.removeScratchDir(directory) }
-        let missing = directory.appendingPathComponent("no-such-directory").appendingPathComponent("db.duckdb").path
+        let missing = directory.appending(path: "no-such-directory").appending(path: "db.duckdb").path
         let message = await engineMessage { _ = try await withDuckDBEngine(.file(path: missing)) { _ in () } }
         #expect(message?.isEmpty == false)
     }
@@ -104,7 +104,7 @@ struct DuckDBErrorBehaviourTests {
         let scratch = TestScratch.forPackage()
         let directory = try scratch.makeScratchDir(scope: "duckdb")
         defer { try? scratch.removeScratchDir(directory) }
-        let file = directory.appendingPathComponent("not-a-database.duckdb")
+        let file = directory.appending(path: "not-a-database.duckdb")
         try Data(repeating: 0x41, count: 4096).write(to: file)
         let message = await engineMessage { _ = try await withDuckDBEngine(.file(path: file.path)) { _ in () } }
         #expect(message?.isEmpty == false)
@@ -175,7 +175,7 @@ struct DuckDBLifecycleBehaviourTests {
         let scratch = TestScratch.forPackage()
         let directory = try scratch.makeScratchDir(scope: "duckdb")
         defer { try? scratch.removeScratchDir(directory) }
-        let path = directory.appendingPathComponent("lifecycle.duckdb").path
+        let path = directory.appending(path: "lifecycle.duckdb").path
 
         let first = try DuckDBEngine(storage: .file(path: path))
         _ = try await first.run(sql: "CREATE TABLE kept (v INTEGER)", binds: [])
@@ -185,7 +185,7 @@ struct DuckDBLifecycleBehaviourTests {
         let second = try DuckDBEngine(storage: .file(path: path))
         #expect(try await second.run(sql: "SELECT v FROM kept", binds: []).map(\.values) == [[.int(42)]])
         await second.close()
-        _ = first  // still referenced here: the release came from close(), not from the engine being dropped.
+        _ = first  /// still referenced here: the release came from close(), not from the engine being dropped.
     }
 
     @Test("an in-memory database is private to its engine")
@@ -213,7 +213,7 @@ struct DuckDBLifecycleBehaviourTests {
                 try await group.waitForAll()
             }
             let total = try await engine.run(sql: "SELECT count(*), sum(id) FROM hits", binds: [])
-            // sum() of an INTEGER column is a HUGEINT, which is carried as text.
+            /// sum() of an INTEGER column is a HUGEINT, which is carried as text.
             #expect(total.first?.values == [.int(200), .string("19900")])
         }
     }
