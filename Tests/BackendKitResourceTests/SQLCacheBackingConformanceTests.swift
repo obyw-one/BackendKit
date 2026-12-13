@@ -13,6 +13,11 @@ import Testing
 @Suite("SQLCacheBacking — CoreKit's cache conformance suites on every reachable engine (T-11)")
 struct SQLCacheBackingConformanceTests {
 
+    /// A cache's codec is resolved from the container (CoreKit 0.21.0): the test registers it as an app does at launch.
+    init() {
+        registerFleetCodecs()
+    }
+
     @Test(
         "the backing contract holds",
         arguments: ResourceEngine.available, CacheBackingConformance.Check.allCases)
