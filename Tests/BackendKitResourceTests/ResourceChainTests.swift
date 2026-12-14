@@ -15,6 +15,11 @@ import Testing
 @Suite("AppConfigService over SQL — fetch once, cache in the same database, survive the source going away")
 struct ResourceChainTests {
 
+    /// A cache's codec is resolved from the container (CoreKit 0.21.0): the test registers it as an app does at launch.
+    init() {
+        registerFleetCodecs()
+    }
+
     @Test("bootstrap fetches from the SQL source and a later launch reads the SQL cache", arguments: ResourceEngine.available)
     func fetchThenCache(engine: ResourceEngine) async throws {
         try await engine.open().use { session in
