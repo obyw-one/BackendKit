@@ -62,9 +62,16 @@ struct BackendKitPortabilityRatchetTests {
         #expect(offenders.isEmpty, "compilation conditions in BackendKit: \(offenders)")
     }
 
-    /// The manifest claim this wave corrected, pinned as text so it cannot drift
-    /// back: the dependency is obyw-one's CoreKit, and the floor is the first
-    /// release that cross-builds for Linux.
+    /// The manifest claim this wave corrected, pinned as text so it cannot drift back: the dependency is
+    /// obyw-one's CoreKit, at or above the fleet's current floor.
+    ///
+    /// The match is on `FJ-Studios/CoreKit.git`, WITH the `.git`, because that is the PIN form. Matching the
+    /// bare `FJ-Studios/CoreKit` flagged this wave's own manifest comment, which names the old pin as
+    /// history — measured: the first run of this test failed on its own prose. A ratchet must measure the
+    /// thing it names, and the thing named here is a dependency declaration, not a mention.
+    ///
+    /// 0.17.0 was the first Linux-clean release and is why this ratchet exists; the floor it enforces is the
+    /// fleet's current one, so a later bump cannot be silently undone.
     @Test("the CoreKit dependency is obyw-one's, at the Linux-clean floor")
     func coreKitPinIsCurrent() throws {
         let manifest = try String(
@@ -73,18 +80,14 @@ struct BackendKitPortabilityRatchetTests {
             manifest.contains("obyw-one/CoreKit.git"),
             "FJ-Studios/CoreKit is the old org; a pin there resolves a CoreKit that is not Linux-clean"
         )
-        // `FJ-Studios/CoreKit.git`, with the `.git`, is the PIN form. Matching
-        // the bare `FJ-Studios/CoreKit` flagged this wave's own manifest
-        // comment, which names the old pin as history — measured, the first run
-        // of this test failed on my own prose
-        // ([[strip-comments-before-quoting-a-sweep-size]]). A ratchet must
-        // measure the thing it names, and the thing named here is a dependency
-        // declaration, not a mention.
         #expect(!manifest.contains("FJ-Studios/CoreKit.git"))
         let floor = try #require(
             manifest.firstMatch(of: /obyw-one\/CoreKit\.git", from: "0\.(\d+)\.\d+"/).flatMap { Int($0.1) })
-        #expect(floor >= 17, "0.17.0 is the measured Linux-clean floor; the manifest pins 0.\(floor)")
+        #expect(floor >= Self.coreKitMinorFloor, "the fleet floor is 0.\(Self.coreKitMinorFloor).0; the manifest pins 0.\(floor)")
     }
+
+    /// The CoreKit minor this package may not drop below: the fleet's current floor, raised with the pin.
+    private static let coreKitMinorFloor = 23
 
     private static func lines(of file: URL) throws -> [String] {
         try String(contentsOf: file, encoding: .utf8).components(separatedBy: .newlines)
