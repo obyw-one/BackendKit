@@ -1,5 +1,5 @@
 {
-  "originHash" : "5625f3fb91a5593b92a3fecafd9af5b699990ec48c0b68590219cf28333e897d",
+  "originHash" : "8ea617a4e77665e376949f4ae873c4da6183c7051a0245636a68ee2b7f7d5382",
   "pins" : [
     {
       "identity" : "async-kit",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/obyw-one/CoreKit.git",
       "state" : {
-        "revision" : "bf9c023c98be2b5da998e2dc0051eb3abff823fc",
-        "version" : "0.21.0"
+        "revision" : "e658ebe58c99c00b963c4783906a80610cc5d265",
+        "version" : "0.23.0"
       }
     },
     {
