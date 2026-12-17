@@ -1,9 +1,9 @@
+import BackendKitMigrations
 import CoreKit
 import CoreKitTestSupport
 import Foundation
 import Logging
 import PostgresNIO
-import ShikkiPluginAPI
 import Testing
 @testable import BackendKitCore
 @testable import BackendKitPostgres

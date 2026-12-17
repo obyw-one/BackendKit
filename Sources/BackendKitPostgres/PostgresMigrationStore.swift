@@ -1,8 +1,8 @@
 import BackendKitCore
+import BackendKitMigrations
 import Foundation
 import Logging
 import PostgresNIO
-import ShikkiPluginAPI
 
 // MARK: - PostgresMigrationStore
 //
@@ -15,7 +15,7 @@ import ShikkiPluginAPI
 // connection, the transaction, the 42P01 reading, the row decode. It owns NO
 // rules. The naming rule (BR-MIG-04), the static verification of what a file
 // declares, the statement split, the identity gate and — this one matters —
-// the ledger table's DDL all come from `ShikkiPluginAPI`'s
+// the ledger table's DDL all come from `BackendKitMigrations`'
 // `MigrationLedger` / `MigrationLedgerContract`. An adapter that wrote its
 // own `CREATE TABLE schema_migrations` would be a second shape of the ledger,
 // which is the disease the spec exists to cure. `LedgerDDLIsTheKitsTests`
@@ -45,7 +45,7 @@ import ShikkiPluginAPI
 /// What a migration apply found wrong that is not a driver failure and not a
 /// static violation.
 ///
-/// `ShikkiPluginAPI.MigrationApplyError` covers the three cases every engine
+/// `BackendKitMigrations.MigrationApplyError` covers the three cases every engine
 /// shares (a ledger violation, a driver failure, an unreadable ledger). These
 /// two are what the ledger comparison inside the transaction can discover, and
 /// one is reading the file at all. Each is thrown AFTER the transaction has

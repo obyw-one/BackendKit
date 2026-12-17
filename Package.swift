@@ -26,7 +26,6 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/obyw-one/CoreKit.git", from: "0.23.0"),
-        .package(url: "https://github.com/shikki-io/shikki-plugin-api.git", from: "0.29.0"),
         .package(url: "https://github.com/vapor/postgres-nio.git", from: "1.30.1"),
         .package(url: "https://github.com/vapor/sql-kit.git", from: "3.36.0"),
         .package(url: "https://github.com/vapor/postgres-kit.git", from: "2.17.0"),
@@ -64,7 +63,7 @@ let package = Package(
                 "BackendKitSQL",
                 .product(name: "PostgresNIO", package: "postgres-nio"),
                 .product(name: "PostgresKit", package: "postgres-kit"),
-                .product(name: "ShikkiPluginAPI", package: "shikki-plugin-api"),
+                "BackendKitMigrations",
             ]
         ),
         .target(
@@ -170,7 +169,7 @@ let package = Package(
                 .product(name: "CoreKit", package: "CoreKit"),
                 .product(name: "CoreKitTestSupport", package: "CoreKit"),
                 .product(name: "Logging", package: "swift-log"),
-                .product(name: "ShikkiPluginAPI", package: "shikki-plugin-api"),
+                "BackendKitMigrations",
             ]
         ),
     ] + duckDBLinuxTargets
