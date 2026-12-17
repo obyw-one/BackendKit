@@ -1,3 +1,4 @@
+import CoreKitTestSupport
 import Foundation
 import Testing
 @testable import BackendKitCore
@@ -23,14 +24,7 @@ struct BackendKitPortabilityRatchetTests {
     ]
 
     private static func sourcesRoot() -> URL {
-        var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        while dir.path != "/" {
-            if FileManager.default.fileExists(atPath: dir.appending(path: "Package.swift").path) {
-                return dir.appending(path: "Sources", directoryHint: .isDirectory)
-            }
-            dir = dir.deletingLastPathComponent()
-        }
-        fatalError("no Package.swift above \(#filePath)")
+        TestPackagePaths.packageRoot().appending(path: "Sources", directoryHint: .isDirectory)
     }
 
     @Test("no Apple-only import anywhere in BackendKit — it is Foundation, CoreKit and PostgresNIO")
@@ -73,11 +67,8 @@ struct BackendKitPortabilityRatchetTests {
     /// release that cross-builds for Linux.
     @Test("the CoreKit dependency is obyw-one's, at the Linux-clean floor")
     func coreKitPinIsCurrent() throws {
-        var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        while dir.path != "/", !FileManager.default.fileExists(atPath: dir.appending(path: "Package.swift").path) {
-            dir = dir.deletingLastPathComponent()
-        }
-        let manifest = try String(contentsOf: dir.appending(path: "Package.swift"), encoding: .utf8)
+        let manifest = try String(
+            contentsOf: TestPackagePaths.packageRoot().appending(path: "Package.swift"), encoding: .utf8)
         #expect(
             manifest.contains("obyw-one/CoreKit.git"),
             "FJ-Studios/CoreKit is the old org; a pin there resolves a CoreKit that is not Linux-clean"
