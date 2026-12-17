@@ -51,13 +51,13 @@ struct BackendKitPortabilityRatchetTests {
         #expect(offenders.isEmpty, "Apple-only imports in BackendKit: \(offenders)")
     }
 
-    /// BackendKit has ZERO `#if` today and that is the state worth pinning: a
-    /// server-side package has no platform to choose between. The first one to
-    /// appear should be argued for in review, not discovered in a deploy.
-    @Test("BackendKit carries no compilation condition at all")
+    /// Outside `BackendKitDuckDB`, whose job is to choose between duckdb-swift and
+    /// the C API per platform, BackendKit carries no `#if`: a new one should be
+    /// argued for in review, not discovered in a deploy.
+    @Test("outside BackendKitDuckDB there is no compilation condition")
     func noCompilationConditions() throws {
         var offenders: [String] = []
-        for file in try Self.swiftFiles(under: Self.sourcesRoot()) {
+        for file in try Self.swiftFiles(under: Self.sourcesRoot()) where !file.path.contains("/BackendKitDuckDB/") {
             for (index, raw) in try Self.lines(of: file).enumerated() {
                 let line = raw.trimmingCharacters(in: .whitespaces)
                 if line.hasPrefix("#if") {
@@ -90,7 +90,9 @@ struct BackendKitPortabilityRatchetTests {
         // measure the thing it names, and the thing named here is a dependency
         // declaration, not a mention.
         #expect(!manifest.contains("FJ-Studios/CoreKit.git"))
-        #expect(manifest.contains("from: \"0.17.0\""), "0.17.0 is the measured Linux-clean floor")
+        let floor = try #require(
+            manifest.firstMatch(of: /obyw-one\/CoreKit\.git", from: "0\.(\d+)\.\d+"/).flatMap { Int($0.1) })
+        #expect(floor >= 17, "0.17.0 is the measured Linux-clean floor; the manifest pins 0.\(floor)")
     }
 
     private static func lines(of file: URL) throws -> [String] {
