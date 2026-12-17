@@ -2,6 +2,7 @@ import BackendKitSQL
 import BackendKitSQLite
 import BackendKitTestSupport
 import CoreKit
+import CoreKitTestSupport
 import Foundation
 import Testing
 
@@ -58,15 +59,24 @@ private struct NotesConsumer {
 
 // MARK: - RepositoryContainerSwapTests
 
+/// Why every container this suite installs also carries the fleet codecs, and why the teardown is
+/// `resetDIKeepingFleetCodecs()`: `Container.default` is process-global, and on Linux every test target of
+/// this package runs in ONE process, so a swap here is visible to every suite running beside it. A cache
+/// holds a `ResolvedJSONCoding`, which captures the container that was default when it was made and resolves
+/// from it at every encode. The plain reset calls `cleanup()` on exactly that container and leaves a default
+/// with no codec in it, which is how pipeline 55's "No JSONCoding is registered under 'cache'" reached the
+/// cache conformance suite on Linux while the per-scope macOS gate stayed green. `DICodecHygieneTests` holds
+/// the rule for the whole package.
 @Suite("SQLRepository behind CoreKit's Container — the engine swaps with the environment (T-07)", .serialized)
 struct RepositoryContainerSwapTests {
     @Test("the same consumer code round-trips on every environment", arguments: [DIEnvironment.production, .mock])
     func sameConsumerOnEveryEnvironment(environment: DIEnvironment) async throws {
         let host = try await SQLiteSQLHost.open(storage: .memory)
-        defer { DI.reset() }
+        defer { resetDIKeepingFleetCodecs() }
         do {
             try await host.database.raw("CREATE TABLE notes (id TEXT PRIMARY KEY, title TEXT NOT NULL, count INTEGER NOT NULL)").run()
-            DI.configure(for: environment, assemblies: [NotesRepositoryAssembly(sqlite: host)])
+            DI.configure(
+                for: environment, assemblies: [CoreKitJSONCodecAssembly(), NotesRepositoryAssembly(sqlite: host)])
 
             var consumer = NotesConsumer()
             try await consumer.roundTrip()
@@ -80,13 +90,13 @@ struct RepositoryContainerSwapTests {
     @Test("the environment really selects the implementation: SQL in production, in-memory in mock")
     func environmentSelectsTheImplementation() async throws {
         let host = try await SQLiteSQLHost.open(storage: .memory)
-        defer { DI.reset() }
+        defer { resetDIKeepingFleetCodecs() }
 
-        DI.configure(for: .production, assemblies: [NotesRepositoryAssembly(sqlite: host)])
+        DI.configure(for: .production, assemblies: [CoreKitJSONCodecAssembly(), NotesRepositoryAssembly(sqlite: host)])
         let production = DI.require((any RepositoryProtocol<UUID, Note>).self)
         #expect(production is SQLRepository<UUID, Note>)
 
-        DI.configure(for: .mock, assemblies: [NotesRepositoryAssembly(sqlite: host)])
+        DI.configure(for: .mock, assemblies: [CoreKitJSONCodecAssembly(), NotesRepositoryAssembly(sqlite: host)])
         let mock = DI.require((any RepositoryProtocol<UUID, Note>).self)
         #expect(mock is InMemoryRepository<UUID, Note>)
 
