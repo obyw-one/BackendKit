@@ -116,6 +116,7 @@ struct PostgresMigrationStoreTests {
 
     // MARK: - The happy path
 
+    /// Three reads are expected: the no-op probe, then `before` and `after`, both inside the transaction.
     @Test("the apply is BEGIN, the file's statements, COMMIT — in that order")
     func happyPathIsOneGuardedTransaction() async throws {
         let session = RecordingSession(ledger: [])
@@ -136,11 +137,11 @@ struct PostgresMigrationStoreTests {
         #expect(statements.last == "COMMIT")
         #expect(statements.contains(where: { $0.contains("CREATE TABLE demo_widget") }))
         #expect(statements.contains(where: { $0.contains("INSERT INTO schema_migrations") }))
-        // Three reads: the no-op probe, then before and after, both inside.
         let reads = await session.reads
         #expect(reads == 3)
     }
 
+    /// Exactly one `BEGIN` and one `COMMIT` survive, and they are the runner's: the first and the last statement.
     @Test("the file's own BEGIN/COMMIT never reach the server — the runner owns the boundary")
     func theFilesOwnTransactionControlIsStripped() async throws {
         let session = RecordingSession(ledger: [])
@@ -157,7 +158,6 @@ struct PostgresMigrationStoreTests {
             logger: Self.logger()
         )
         let statements = await session.statements
-        // Exactly one of each, and they are the runner's: first and last.
         #expect(statements.filter { $0 == "BEGIN" }.count == 1)
         #expect(statements.filter { $0 == "COMMIT" }.count == 1)
         #expect(statements.first == "BEGIN")
@@ -166,12 +166,11 @@ struct PostgresMigrationStoreTests {
 
     // MARK: - T-16: the throwing post-apply ledger read
 
+    /// Read 1 is the no-op probe, read 2 is `before`, read 3 is `after` — the one this test makes throw.
+    /// It is INSIDE the transaction, which is the whole point: a catch around only the DDL would leave the
+    /// transaction open on a pooled connection.
     @Test("T-16: a throwing post-apply ledger read rolls back, never commits, and surfaces the error")
     func throwingPostApplyLedgerReadRollsBack() async throws {
-        // Read 1 is the no-op probe, read 2 is `before`, read 3 is `after` —
-        // the one this test makes throw. It is INSIDE the transaction, which
-        // is the whole point: a catch around only the DDL would leave the
-        // transaction open on a pooled connection.
         let session = RecordingSession(ledger: [], failOnRead: 3)
         do {
             _ = try await MigrationApplyRunner.apply(
@@ -191,6 +190,7 @@ struct PostgresMigrationStoreTests {
         #expect(statements.filter { $0 == "ROLLBACK" }.count == 1)
     }
 
+    /// The `INSERT` after the failing `CREATE` must never have been sent.
     @Test("a statement that fails mid-apply rolls back and surfaces a driver failure")
     func failingStatementRollsBack() async throws {
         let session = RecordingSession(ledger: [], failOnStatementContaining: "CREATE TABLE")
@@ -209,18 +209,16 @@ struct PostgresMigrationStoreTests {
         let statements = await session.statements
         #expect(statements.last == "ROLLBACK")
         #expect(!statements.contains("COMMIT"))
-        // The INSERT after the failing CREATE must never have been sent.
         #expect(!statements.contains(where: { $0.contains("INSERT INTO schema_migrations") }))
     }
 
     // MARK: - What the ledger comparison catches
 
+    /// `recordsItsOwnInserts: false` is the server shape where the INSERT silently did not take — an
+    /// `ON CONFLICT DO NOTHING` against a row already there under another name, which is how five
+    /// migrations reached the live database with no ledger row at all.
     @Test("a file that runs but never records its version is rolled back, not committed")
     func versionNotRecordedIsRolledBack() async throws {
-        // `recordsItsOwnInserts: false` is the server shape where the INSERT
-        // silently did not take — an `ON CONFLICT DO NOTHING` against a row
-        // that is already there under another name, which is how five
-        // migrations reached the live database with no ledger row at all.
         let session = RecordingSession(ledger: [], recordsItsOwnInserts: false)
         do {
             _ = try await MigrationApplyRunner.apply(
@@ -240,11 +238,10 @@ struct PostgresMigrationStoreTests {
         #expect(!statements.contains("COMMIT"))
     }
 
+    /// The file registers itself correctly, but applying it also retires somebody else's row — a cascade
+    /// or a trigger the file never declared. BR-MIG-04 allows that only behind the header directive.
     @Test("a ledger row lost without an @ledger-registers: declaration is rolled back")
     func undeclaredLedgerChangeIsRolledBack() async throws {
-        // The file registers itself correctly, but applying it also retires
-        // somebody else's row — a cascade or a trigger the file never
-        // declared. BR-MIG-04 allows that only behind the header directive.
         let session = RecordingSession(
             ledger: ["0000_pre_canonical"],
             retiresOnStatementContaining: "CREATE TABLE",
@@ -270,6 +267,9 @@ struct PostgresMigrationStoreTests {
 
     // MARK: - The adapter owns no rules (BR-MIG-11)
 
+    /// A hand-written `CREATE TABLE` or `SELECT` against the ledger is a SECOND shape of
+    /// `schema_migrations`, the defect this spec exists to remove. The one shape comes from
+    /// `MigrationLedgerContract.createTableSQL` and `.selectAllVersionsSQL`.
     @Test("the adapter writes no ledger DDL and no ledger SELECT of its own — both are the kit's")
     func theAdapterWritesNoLedgerSQLOfItsOwn() throws {
         let root = TestPackagePaths.sourcesRoot(ofModule: "BackendKitPostgres")
@@ -277,10 +277,6 @@ struct PostgresMigrationStoreTests {
             Issue.record("Sources/BackendKitPostgres not found at \(root.path)")
             return
         }
-        // A hand-written CREATE TABLE or SELECT against the ledger is a SECOND
-        // shape of `schema_migrations`, which is the defect the spec exists to
-        // remove. The shapes come from `MigrationLedgerContract.createTableSQL`
-        // and `.selectAllVersionsSQL`.
         let hits = try Self.codeLines(under: root) { line in
             let lower = line.lowercased()
             if lower.contains("create table") { return true }
@@ -288,6 +284,10 @@ struct PostgresMigrationStoreTests {
         }
         #expect(hits.isEmpty, "ledger SQL hand-written in the adapter: \(hits)")
     }
+
+    /// How a hit is labelled: the module's own sources directory, spelled once rather than built
+    /// inline at the call site.
+    private static let moduleSourcesLabel = "Sources/BackendKitPostgres"
 
     /// Non-comment, non-doc lines under `root`, matched by `predicate`.
     private static func codeLines(
@@ -298,14 +298,14 @@ struct PostgresMigrationStoreTests {
         var hits: [String] = []
         for case let relative as String in enumerator where relative.hasSuffix(".swift") {
             let contents = try String(
-                contentsOf: root.appendingPathComponent(relative),
+                contentsOf: root.appending(path: relative),
                 encoding: .utf8
             )
             for (index, line) in contents.components(separatedBy: "\n").enumerated() {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
                 if trimmed.hasPrefix("//") || trimmed.hasPrefix("///") { continue }
                 if predicate(trimmed) {
-                    hits.append("Sources/BackendKitPostgres/\(relative):\(index + 1)")
+                    hits.append("\(Self.moduleSourcesLabel)/\(relative):\(index + 1)")
                 }
             }
         }
@@ -427,23 +427,23 @@ struct PostgresMigrationStoreLiveTests {
         return PostgresClientHost(connection: connection, reconnect: false)
     }
 
+    /// A bootstrapped fleet database holds rows, and each is a version STRING, never a count.
     @Test("the applied set reads back by identity, not as a count", .enabled(if: isLive))
     func liveAppliedSetIsIdentity() async throws {
         let host = Self.liveHost()
         defer { host.close() }
         let store = Self.store(ledger: MigrationLedgerContract(), host: host)
         let applied = try await store.appliedMigrationVersions()
-        // A bootstrapped fleet database holds rows; each is a version STRING.
         #expect(!applied.isEmpty, "the live ledger reported no versions at all")
         #expect(applied.allSatisfy { !$0.isEmpty })
     }
 
+    /// A table name nothing has ever created: the 42P01 path, which is the kit's "not bootstrapped"
+    /// signal (BR-MIG-08).
     @Test("an absent ledger table reads as an empty set, not an error", .enabled(if: isLive))
     func liveAbsentLedgerIsNotBootstrapped() async throws {
         let host = Self.liveHost()
         defer { host.close() }
-        // A table name nothing has ever created: the 42P01 path, which is the
-        // kit's "not bootstrapped" signal (BR-MIG-08).
         let contract = MigrationLedgerContract(
             tableName: "backendkit_absent_ledger_\(Int.random(in: 100_000...999_999))"
         )

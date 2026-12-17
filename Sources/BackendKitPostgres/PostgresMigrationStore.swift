@@ -141,23 +141,12 @@ enum MigrationApplyRunner {
             throw MigrationApplyError.ledgerViolation(file: fileName, violation: violation)
         }
 
-        // A read BEFORE the transaction: an already-applied version must not
-        // cost a transaction, and a ledger we cannot read at all is a driver
-        // failure rather than the post-apply `ledgerUnreadable`.
-        let alreadyApplied: Set<String>
-        do {
-            alreadyApplied = try await session.readLedgerVersions()
-        } catch {
-            throw MigrationApplyError.driverFailed(file: fileName, underlying: error)
-        }
+        let alreadyApplied = try await readLedgerBeforeTransaction(session, fileName: fileName)
         if alreadyApplied.contains(declaration.version) {
             return .noop(version: declaration.version)
         }
 
-        // What this file is allowed to put in the ledger: its own version, plus
-        // whatever its `@ledger-registers:` header declared.
-        var declared = Set(declaration.allowances.map(\.version))
-        declared.insert(declaration.version)
+        let declared = versionsThisFileMayRegister(declaration)
         let statements = MigrationLedger.applicableStatements(sql)
 
         do {
@@ -187,10 +176,7 @@ enum MigrationApplyRunner {
                     gained: gained
                 )
             }
-            // A file may register itself and whatever it declared, and may
-            // retire a row only if it said it reconciles the ledger.
-            guard Set(gained).isSubset(of: declared),
-                  lost.isEmpty || declaration.mutatesOtherRows
+            guard ledgerChangeWasDeclared(gained: gained, lost: lost, declared: declared, by: declaration)
             else {
                 throw PostgresMigrationStoreError.undeclaredLedgerChange(
                     file: fileName,
@@ -220,7 +206,41 @@ enum MigrationApplyRunner {
     /// `ledgerUnreadable`, not `driverFailed`: it is the defect a `try/catch`
     /// around only the DDL hides, and the one that used to leave a
     /// transaction open on a pooled connection (panel e7061336, Dangerous).
-    private static func readLedgerInsideTransaction<Session: MigrationSession>(
+     /// The ledger as it stands BEFORE any transaction is opened.
+    ///
+    /// Read here rather than inside: an already-applied version must not cost a transaction, and a ledger
+    /// that cannot be read at all is a driver failure, never the post-apply `ledgerUnreadable`.
+    private static func readLedgerBeforeTransaction<Session: MigrationSession>(
+        _ session: Session,
+        fileName: String
+    ) async throws -> Set<String> {
+        do {
+            return try await session.readLedgerVersions()
+        } catch {
+            throw MigrationApplyError.driverFailed(file: fileName, underlying: error)
+        }
+    }
+
+    /// What this file is allowed to put in the ledger: its own version, plus whatever its
+    /// `@ledger-registers:` header declared.
+    private static func versionsThisFileMayRegister(_ declaration: MigrationLedger.Declaration) -> Set<String> {
+        var declared = Set(declaration.allowances.map(\.version))
+        declared.insert(declaration.version)
+        return declared
+    }
+
+    /// Whether the rows the file gained and lost are ones it declared: it may register itself and whatever
+    /// it declared, and may retire a row only if it said it reconciles the ledger (BR-MIG-04).
+    private static func ledgerChangeWasDeclared(
+        gained: [String],
+        lost: [String],
+        declared: Set<String>,
+        by declaration: MigrationLedger.Declaration
+    ) -> Bool {
+        Set(gained).isSubset(of: declared) && (lost.isEmpty || declaration.mutatesOtherRows)
+    }
+
+   private static func readLedgerInsideTransaction<Session: MigrationSession>(
         _ session: Session,
         fileName: String
     ) async throws -> Set<String> {
