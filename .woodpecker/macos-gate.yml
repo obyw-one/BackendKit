@@ -111,12 +111,26 @@ steps:
     commands:
       - bash Scripts/macos-gate.sh
 
-  # The whole package (every product) for each Apple platform. Derived data and the package checkouts live inside
-  # the workspace, so nothing is written to ~/Library/Developer. Simulator builds need no signing.
+  # The whole package (every product) for each Apple platform. Simulator builds need no signing.
+  #
+  # EVERY PLATFORM BUILD TAKES THE BUILD SLOT. It did not until now, and that was this gate breaking the fleet's
+  # serial-build rule more than any lane did: `Scripts/macos-gate.sh` slotted only the kagami run, so four
+  # 35-minute Xcode builds ran beside whatever the lanes were doing. On 2026-12-18 one `swift build` was measured
+  # fanning out to ~21 swift-frontend jobs across all 12 cores with a load average of 61, and the machine
+  # hard-crashed at 15:14 with swap full. A second concurrent build halves both, it does not double throughput.
+  # The slot is taken PER STEP, not across the workflow, so lanes get a gap between platforms instead of a
+  # two-hour lockout.
+  #
+  # DERIVED DATA IS KEPT OUTSIDE THE WORKSPACE, which reverses this file's earlier choice. The workspace is a
+  # per-workflow temporary directory, so derived data inside it made EVERY build cold, every run: 35 minutes for
+  # macOS alone. That is the pathology measured fleet-wide on 2026-12-18 (gates spending all their time compiling
+  # and ~0s testing) and the reason the "delete .build after the gate" rule was repealed the same day. The cache
+  # lives under the agent account's own home — resolved, not assumed, for the reason `durable-home.sh` documents —
+  # and is per-platform, so the four builds cannot clobber one another.
   macos-build:
     image: bash
     commands:
-      - xcodebuild build -scheme BackendKit-Package -destination 'platform=macOS' -derivedDataPath "$$(pwd)/.derived/macos"
+      - WITH_BUILD_SLOT_OWNER=macos-gate-macos WITH_BUILD_SLOT_WAIT=900 bash Scripts/with-build-slot.sh xcodebuild build -scheme BackendKit-Package -destination 'platform=macOS' -derivedDataPath "$$(bash Scripts/durable-home.sh)/.cache/backendkit-derived/macos"
 
   # THE SIMULATOR MATRIX RUNS ON A RELEASE BRANCH, NOT ON EVERY PUSH TO DEVELOP — `release_matrix` below.
   #
@@ -145,16 +159,16 @@ steps:
         event: push
       - event: manual
     commands:
-      - xcodebuild build -scheme BackendKit-Package -destination 'generic/platform=iOS Simulator' -derivedDataPath "$$(pwd)/.derived/ios" CODE_SIGNING_ALLOWED=NO
+      - WITH_BUILD_SLOT_OWNER=macos-gate-ios WITH_BUILD_SLOT_WAIT=900 bash Scripts/with-build-slot.sh xcodebuild build -scheme BackendKit-Package -destination 'generic/platform=iOS Simulator' -derivedDataPath "$$(bash Scripts/durable-home.sh)/.cache/backendkit-derived/ios" CODE_SIGNING_ALLOWED=NO
 
   tvos-simulator-build:
     image: bash
     when: *release_matrix_only
     commands:
-      - xcodebuild build -scheme BackendKit-Package -destination 'generic/platform=tvOS Simulator' -derivedDataPath "$$(pwd)/.derived/tvos" CODE_SIGNING_ALLOWED=NO
+      - WITH_BUILD_SLOT_OWNER=macos-gate-tvos WITH_BUILD_SLOT_WAIT=900 bash Scripts/with-build-slot.sh xcodebuild build -scheme BackendKit-Package -destination 'generic/platform=tvOS Simulator' -derivedDataPath "$$(bash Scripts/durable-home.sh)/.cache/backendkit-derived/tvos" CODE_SIGNING_ALLOWED=NO
 
   visionos-simulator-build:
     image: bash
     when: *release_matrix_only
     commands:
-      - xcodebuild build -scheme BackendKit-Package -destination 'generic/platform=visionOS Simulator' -derivedDataPath "$$(pwd)/.derived/visionos" CODE_SIGNING_ALLOWED=NO
+      - WITH_BUILD_SLOT_OWNER=macos-gate-visionos WITH_BUILD_SLOT_WAIT=900 bash Scripts/with-build-slot.sh xcodebuild build -scheme BackendKit-Package -destination 'generic/platform=visionOS Simulator' -derivedDataPath "$$(bash Scripts/durable-home.sh)/.cache/backendkit-derived/visionos" CODE_SIGNING_ALLOWED=NO
