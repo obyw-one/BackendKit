@@ -77,8 +77,24 @@ steps:
   # `--strict`: a run that executed nothing, or fewer tests than a scope's floor, is exit 2, never green.
   kagami-gate:
     image: bash
+    # This agent runs UNCONTAINERIZED on the maintainer's Mac, where lanes also run kagami against the same
+    # `~/.kagami` history. Two concurrent runs contend for that history's write lock, and a run whose history
+    # cannot be written exits 2 — "could not run" — even when every test passed. That is how develop went red the
+    # day this workflow was first switched on for it: `26/26` green, `Write-lock busy past the retry budget`, and
+    # the scope reported as failed, on pipelines 84 and 85.
+    #
+    # Exit 2 stays a failure, because an unrecorded run is not evidence. What gets removed is the contention: the
+    # gate joins the machine's build-slot protocol through `Scripts/with-build-slot.sh`, so there is one full build
+    # at a time on this machine, CI included, rather than CI being the one participant exempt from it. The script
+    # releases the slot on every exit path, a red gate included, and FAILS rather than running beside a holder.
+    #
+    # A shard left behind by an earlier aborted run is drained first, so it cannot be read as this run's evidence.
+    environment:
+      KAGAMI_LOCK_RETRY_MS: "60000"
+      WITH_BUILD_SLOT_OWNER: "macos-gate (woodpecker)"
     commands:
-      - kagami test --all --strict
+      - kagami history drain >/dev/null 2>&1 || true
+      - bash Scripts/with-build-slot.sh kagami test --all --strict
 
   # The whole package (every product) for each Apple platform. Derived data and the package checkouts live inside
   # the workspace, so nothing is written to ~/Library/Developer. Simulator builds need no signing.
