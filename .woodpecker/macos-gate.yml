@@ -89,12 +89,20 @@ steps:
     # releases the slot on every exit path, a red gate included, and FAILS rather than running beside a holder.
     #
     # A shard left behind by an earlier aborted run is drained first, so it cannot be read as this run's evidence.
-    environment:
-      KAGAMI_LOCK_RETRY_MS: "60000"
-      WITH_BUILD_SLOT_OWNER: "macos-gate (woodpecker)"
+    #
+    # The step is ONE line on purpose. Woodpecker's `local` backend gives each step a throwaway HOME under the
+    # system temp directory, and kagami refuses to write history into a sweep zone — which is what actually failed
+    # on pipeline 88, all 8 scopes:
+    #
+    #   HistoryStoreHome refused a sweep-zone path — kagami history MUST live outside the shikki sweep markers.
+    #   path: /var/folders/…/woodpecker-local-286777712/home/.kagami, marker: /var/folders/
+    #
+    # Resolving a durable home, draining stale shards and taking the slot are shell that belongs in a file the
+    # repo can test, not in YAML this lane cannot run before pushing. `Scripts/macos-gate.sh` owns all three and
+    # reports which one failed through its exit code: 70 unusable environment, 71 no durable home, 75 slot busy,
+    # anything else kagami's own status.
     commands:
-      - kagami history drain >/dev/null 2>&1 || true
-      - bash Scripts/with-build-slot.sh kagami test --all --strict
+      - bash Scripts/macos-gate.sh
 
   # The whole package (every product) for each Apple platform. Derived data and the package checkouts live inside
   # the workspace, so nothing is written to ~/Library/Developer. Simulator builds need no signing.
