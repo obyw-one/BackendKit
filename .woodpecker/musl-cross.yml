@@ -50,6 +50,15 @@ steps:
         set -eu
         test -f Package.swift
 
+        # The backend replaces HOME with a throwaway directory under the system temp dir, and this gate reads the
+        # maintainer's real home for BOTH the toolchain and the SDK. That is why this workflow failed in 0 minutes
+        # on pipeline 96, reporting "no swift.org toolchain in ~/Library/Developer/Toolchains" while
+        # /Users/<agent>/Library/Developer/Toolchains holds swift-6.4.2-RELEASE.xctoolchain. Same cause as the
+        # macOS gate's sweep-zone refusal; same resolver, so the two gates cannot drift apart.
+        HOME=$$(bash Scripts/durable-home.sh)
+        export HOME
+        echo "musl-cross: home is $$HOME"
+
         SDK_LIST=$$(swift sdk list)
         echo "installed Swift SDKs:"
         echo "$$SDK_LIST"
