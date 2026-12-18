@@ -19,14 +19,14 @@ timeout_seconds = 600
 description = "BackendKitCore — the driver-free core: types, errors and the connection contract."
 
 [[scopes]]
-name = "BackendKitPostgresTests"
+name = "BackendKitPostgres"
 language = "swift"
 package_path = "."
 test_target_name = "BackendKitPostgresTests"
 module_patterns = ["BackendKitPostgresTests"]
-expected_test_min = 13
+expected_test_min = 23
 timeout_seconds = 600
-description = "BackendKitPostgres — the Postgres/NIO driver. Floor is 13, not 14: one test needs a live database and SKIPS without one, so 13 is what passes on a machine with no server (measured 2026-11-08: 13 passed, 0 failed, 1 skipped; the ReconnectPolicy suite runs on a fake clock)."
+description = "BackendKitPostgres — the Postgres/NIO driver, plus the migration store and its ledger guard. Floor is 23, not 26: three tests need a live database and SKIP without one, so 23 is what passes on a machine with no server (measured 2026-12-17 at this PR's head: 26 examined, 23 passed, 0 failed, 3 skipped; the ReconnectPolicy suite runs on a fake clock)."
 
 [[scopes]]
 name = "BackendKitSQLTests"
@@ -87,3 +87,8 @@ module_patterns = ["BackendKitMigrationsTests"]
 expected_test_min = 29
 timeout_seconds = 600
 description = "BackendKitMigrations — the Foundation-only schema-migration core moved from shikki-plugin-api v0.15.0 (ledger contract, ledger rules, manifest, MigrationStore protocol): its original cases plus the Foundation-only ratchet. No database, no network."
+
+[[retired]]
+name = "BackendKitPostgresTests"
+reason = "renamed to match the gate c8b11718 W6 declares; kagami does not act on this entry yet, so the old name is an exit-0 unknown-scope trap"
+replacement = "BackendKitPostgres"

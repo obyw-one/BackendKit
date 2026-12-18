@@ -63,6 +63,7 @@ let package = Package(
                 "BackendKitSQL",
                 .product(name: "PostgresNIO", package: "postgres-nio"),
                 .product(name: "PostgresKit", package: "postgres-kit"),
+                "BackendKitMigrations",
             ]
         ),
         .target(
@@ -168,6 +169,7 @@ let package = Package(
                 .product(name: "CoreKit", package: "CoreKit"),
                 .product(name: "CoreKitTestSupport", package: "CoreKit"),
                 .product(name: "Logging", package: "swift-log"),
+                "BackendKitMigrations",
             ]
         ),
     ] + duckDBLinuxTargets
