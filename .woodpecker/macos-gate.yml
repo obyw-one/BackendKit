@@ -18,9 +18,16 @@
 #     "Exécuter un pipeline" button; the branch is restricted too, so the button cannot run an arbitrary branch here.
 # The first step also refuses to run on any other event, so a loosened `when:` cannot silently widen the trust.
 #
-# BRANCHES. `release/*` and `beta/*` are active. `develop`, `main` and `master` belong here too: reaching them means
-# working on what final customers receive, so the gate must be green there. They are commented out for now only
-# because a single maintainer runs the whole flow by hand today. Uncomment them when more than one person pushes.
+# BRANCHES. `release/*`, `beta/*` and `develop` are active. `develop` was added because its absence was a hole, not a
+# saving: BackendKit 0.3.0 shipped with every macOS claim resting on a gate run by hand on a laptop, because no CI
+# agent ever ran this file for develop. A gate that does not trigger on the integration branch cannot catch what
+# lands there — the Linux-only cache-codec defect (#18) reached develop through exactly that gap.
+#
+# COST, because it is real and lands on one machine. This gate runs UNCONTAINERIZED on the maintainer's Mac: every
+# push to develop now spends a full kagami run plus four Apple platform builds there, and a SwiftPM `.build` of
+# several GB inside the per-workflow workspace. That machine has hit single-digit GB free while other work was
+# building. If develop pushes become frequent, restrict this to a merge-queue or nightly trigger rather than every
+# push — do not fix it by weakening the event or branch list, which is the trust boundary described above.
 #
 # THE LOCAL BACKEND. `image: bash` below is not a container image: on the local backend it names the interpreter that
 # runs the step's commands. The workspace is cloned by plugin-git, which the agent downloads for the workflow when no
@@ -44,9 +51,9 @@ when:
     branch:
       - "release/*"
       - "beta/*"
-      # Commented out for now: the maintainer is alone and runs the whole flow by hand. Uncomment when the team grows,
-      # because from then on a green gate on these branches is the surface offered to final customers.
-      # - develop
+      - develop
+      # `main` and `master` stay out: `main` only ever receives a release branch this gate has already run on, so
+      # adding it would run the same head twice on the same Mac.
       # - main
       # - master
 
