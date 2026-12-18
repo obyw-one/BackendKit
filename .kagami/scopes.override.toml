@@ -14,7 +14,7 @@ language = "swift"
 package_path = "."
 test_target_name = "BackendKitCoreTests"
 module_patterns = ["BackendKitCoreTests"]
-expected_test_min = 31
+expected_test_min = 34
 timeout_seconds = 600
 description = "BackendKitCore — the driver-free core: types, errors and the connection contract."
 
