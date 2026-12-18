@@ -427,15 +427,44 @@ struct PostgresMigrationStoreLiveTests {
         return PostgresClientHost(connection: connection, reconnect: false)
     }
 
-    /// A bootstrapped fleet database holds rows, and each is a version STRING, never a count.
+    /// Identity, proven on a ledger this test creates and fills itself: the version it put in reads back as that
+    /// STRING, never as a count.
+    ///
+    /// It used to assert `!applied.isEmpty` against the shared `schema_migrations`, which made it a test of whether
+    /// the machine's database happened to be populated. It passed on a developer box carrying fleet rows and failed
+    /// on every scratch server, CI's included, so the live gate could not be switched on while it stood.
+    ///
+    /// The row is written directly rather than through `applyMigration`, because the apply path's static verifier
+    /// requires the file to INSERT into `schema_migrations` by that literal name and so cannot be pointed at a
+    /// private table. Reading is what this test is about, and the read goes through the contract's own SELECT.
+    /// Its table is uniquely named and dropped, so the shared ledger is never touched.
     @Test("the applied set reads back by identity, not as a count", .enabled(if: isLive))
     func liveAppliedSetIsIdentity() async throws {
         let host = Self.liveHost()
         defer { host.close() }
-        let store = Self.store(ledger: MigrationLedgerContract(), host: host)
+        let suffix = Int.random(in: 100_000...999_999)
+        let contract = MigrationLedgerContract(tableName: "backendkit_live_ledger_\(suffix)")
+        let version = "0001_live_identity_\(suffix)"
+        let store = Self.store(ledger: contract, host: host)
+        try await store.createLedgerTableIfNeeded()
+        defer {
+            let client = host.client
+            Task { try? await Self.drop(table: contract.tableName, client: client) }
+        }
+
+        _ = try await host.client.query(
+            PostgresQuery(
+                unsafeSQL: "INSERT INTO \(contract.tableName) (version) VALUES ('\(version)')",
+                binds: PostgresBindings()))
+
         let applied = try await store.appliedMigrationVersions()
-        #expect(!applied.isEmpty, "the live ledger reported no versions at all")
+        #expect(applied.contains(version), "the ledger did not read back the version it holds")
         #expect(applied.allSatisfy { !$0.isEmpty })
+    }
+
+    /// `DROP TABLE IF EXISTS`, for the scratch tables the live tests make.
+    private static func drop(table: String, client: PostgresClient) async throws {
+        _ = try await client.query(PostgresQuery(unsafeSQL: "DROP TABLE IF EXISTS \(table)", binds: PostgresBindings()))
     }
 
     /// A table name nothing has ever created: the 42P01 path, which is the kit's "not bootstrapped"
