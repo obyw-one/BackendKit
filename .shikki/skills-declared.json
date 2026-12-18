@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "skills": [
+    {
+      "availability": "team",
+      "governs": "The review rules harvested from the maintainer's own comments. Rule 24 — a /// header documents the API, a code body has no prose // — is the one this repository is measured on at every PR, and `scripts/fleet-lint.sh` enforces it here.",
+      "name": "obyw-review-rules",
+      "repo": "obyw-one/shi-archi"
+    },
+    {
+      "availability": "team",
+      "governs": "SOLID, DRY and KISS as enforced here. The reason one durable-home resolver serves both Mac gates instead of a copy in each: two gates reading the same home must not be able to disagree about where it is.",
+      "name": "obyw-principles",
+      "repo": "obyw-one/shi-archi"
+    },
+    {
+      "availability": "team",
+      "governs": "The clean-archi layer shape a Swift type must mimic, and the package tree a repo must match. BackendKit is the Repository and DataSource end of that tree: engine hosts, repositories and migration stores, with no Presentation layer.",
+      "name": "obyw-swift-archi",
+      "repo": "obyw-one/shi-archi"
+    },
+    {
+      "availability": "team",
+      "governs": "Swift Testing conventions, the makeSUT fixture pattern, and kagami scope registration with expected_test_min — the floors in .kagami/scopes.override.toml that make a scope that ran nothing a failure rather than a pass.",
+      "name": "obyw-testing",
+      "repo": "obyw-one/shi-archi"
+    }
+  ]
+}
