@@ -1,0 +1,94 @@
+# kagami scopes for BackendKit — the one way to run this package's tests
+# (never `swift test` from an agent, per [[kagami-only-never-swift-test]]).
+#
+# Hand-authored. Until 2026-10-29 this repo declared nothing: `kagami test
+# --scopes` auto-discovered the two targets and wrote a CACHE
+# (`generated_by = "kagami auto-discover --write-cache"`). A cache is derived,
+# so the gate drifted with discovery and no floor was owned by anyone.
+#
+# Arrays stay on ONE line each: kagami's TOML reader rejects multi-line arrays.
+
+[[scopes]]
+name = "BackendKitCoreTests"
+language = "swift"
+package_path = "."
+test_target_name = "BackendKitCoreTests"
+module_patterns = ["BackendKitCoreTests"]
+expected_test_min = 34
+timeout_seconds = 600
+description = "BackendKitCore — the driver-free core: types, errors and the connection contract."
+
+[[scopes]]
+name = "BackendKitPostgres"
+language = "swift"
+package_path = "."
+test_target_name = "BackendKitPostgresTests"
+module_patterns = ["BackendKitPostgresTests"]
+expected_test_min = 23
+timeout_seconds = 600
+description = "BackendKitPostgres — the Postgres/NIO driver, plus the migration store and its ledger guard. Floor is 23, not 26: three tests need a live database and SKIP without one, so 23 is what passes on a machine with no server (measured 2026-12-17 at this PR's head: 26 examined, 23 passed, 0 failed, 3 skipped; the ReconnectPolicy suite runs on a fake clock)."
+
+[[scopes]]
+name = "BackendKitSQLTests"
+language = "swift"
+package_path = "."
+test_target_name = "BackendKitSQLTests"
+module_patterns = ["BackendKitSQLTests"]
+expected_test_min = 2
+timeout_seconds = 600
+description = "BackendKitSQL — SQLRepository binding evidence (offline, 2 tests) plus the live Postgres round-trip and SQLKitBenchmark conformance, which SKIP without BACKENDKIT_LIVE_TESTS=1 (floor 2 is the offline count)."
+
+[[scopes]]
+name = "BackendKitSQLiteTests"
+language = "swift"
+package_path = "."
+test_target_name = "BackendKitSQLiteTests"
+module_patterns = ["BackendKitSQLiteTests"]
+expected_test_min = 17
+timeout_seconds = 600
+description = "BackendKitSQLite — SQLKit conformance benchmark + SQLRepository round-trips (memory, file) with a hostile-string bind. Offline: no live server, no env flag."
+
+[[scopes]]
+name = "BackendKitDuckDBTests"
+language = "swift"
+package_path = "."
+test_target_name = "BackendKitDuckDBTests"
+module_patterns = ["BackendKitDuckDBTests"]
+expected_test_min = 76
+timeout_seconds = 1800
+description = "BackendKitDuckDB — SQLKit driver behind one facade: duckdb-swift on Apple, the official libduckdb C API on Linux. One behaviour suite runs unchanged on both (every cell type, NULLs, 128-bit decimals, UUID, huge ints, blobs, timestamps, errors, lifecycle, the version pins) plus the SQLKit conformance sub-suites (codable, enum, upsert, union, json-paths; testPlanets replayed minus a DuckDB-rejected GROUP BY), SQLRepository round-trips and the read_json_auto analytics test. Embedded and offline: no live server, no env flag. Floor 76 measured 2026-11-07 on macOS (duckdb-swift 2.1.0-dev84836); 23 before the facade."
+
+[[scopes]]
+name = "BackendKitGateTests"
+language = "swift"
+package_path = "."
+test_target_name = "BackendKitGateTests"
+module_patterns = ["BackendKitGateTests"]
+expected_test_min = 15
+timeout_seconds = 300
+description = "Two package-wide gates, neither of which needs an engine. Scope coverage: every test file under Tests/ is run by exactly one declared scope, every suite is selected by it, every test directory is a compiled testTarget — `kagami test --all` runs declared scopes only, so this is what keeps a file nobody declared from going unrun. DI codec hygiene: no test swaps or resets the process-global container without leaving the fleet JSON codecs in it, which on Linux (one process for every test target) is what took the cache codec away from the resource suite in pipeline 55."
+
+[[scopes]]
+name = "BackendKitResourceTests"
+language = "swift"
+package_path = "."
+test_target_name = "BackendKitResourceTests"
+module_patterns = ["BackendKitResourceTests"]
+expected_test_min = 26
+timeout_seconds = 1800
+description = "BackendKit resource layer (spec d3f8a1b2 W4/W5): CoreKit's CacheRepositoryConformance, CacheBackingConformance and ConfigEndpointConformance over SQLCacheBacking and SQLConfigEndpoint, on SQLite and DuckDB offline and on Postgres when BACKENDKIT_LIVE_TESTS=1."
+
+[[scopes]]
+name = "BackendKitMigrationsTests"
+language = "swift"
+package_path = "."
+test_target_name = "BackendKitMigrationsTests"
+module_patterns = ["BackendKitMigrationsTests"]
+expected_test_min = 29
+timeout_seconds = 600
+description = "BackendKitMigrations — the Foundation-only schema-migration core moved from shikki-plugin-api v0.15.0 (ledger contract, ledger rules, manifest, MigrationStore protocol): its original cases plus the Foundation-only ratchet. No database, no network."
+
+[[retired]]
+name = "BackendKitPostgresTests"
+reason = "renamed to match the gate c8b11718 W6 declares; kagami does not act on this entry yet, so the old name is an exit-0 unknown-scope trap"
+replacement = "BackendKitPostgres"
