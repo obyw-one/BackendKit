@@ -23,11 +23,18 @@
 # agent ever ran this file for develop. A gate that does not trigger on the integration branch cannot catch what
 # lands there — the Linux-only cache-codec defect (#18) reached develop through exactly that gap.
 #
-# COST, because it is real and lands on one machine. This gate runs UNCONTAINERIZED on the maintainer's Mac: every
-# push to develop now spends a full kagami run plus four Apple platform builds there, and a SwiftPM `.build` of
-# several GB inside the per-workflow workspace. That machine has hit single-digit GB free while other work was
-# building. If develop pushes become frequent, restrict this to a merge-queue or nightly trigger rather than every
-# push — do not fix it by weakening the event or branch list, which is the trust boundary described above.
+# COST, because it is real and lands on one machine. This gate runs UNCONTAINERIZED on the maintainer's Mac, and a
+# full run is a SwiftPM `.build` plus up to four cold derived-data trees, several GB each, inside the per-workflow
+# workspace. That machine has hit single-digit GB free while other work was building.
+#
+# That cost is why the work is SPLIT BY BRANCH rather than run whole on every push (operator ruling, 2026-12-18,
+# after pipeline 92 exceeded a 60-minute budget at the third platform; the repository timeout is now 180):
+#   * push to develop       kagami-gate + macos-build                      ~47 minutes
+#   * push to release/beta  the same, plus iOS, tvOS and visionOS          ~2 to 2.5 hours
+#   * manual                the full matrix, on any branch listed below
+# The per-step condition is on the three simulator steps near the end of this file, not here: the WORKFLOW's
+# trigger is the trust boundary and stays as narrow as it was. Splitting the work is a budget decision; widening
+# the event or branch list would be a security one, and is not what this split does.
 #
 # THE LOCAL BACKEND. `image: bash` below is not a container image: on the local backend it names the interpreter that
 # runs the step's commands. The workspace is cloned by plugin-git, which the agent downloads for the workflow when no
@@ -111,17 +118,43 @@ steps:
     commands:
       - xcodebuild build -scheme BackendKit-Package -destination 'platform=macOS' -derivedDataPath "$$(pwd)/.derived/macos"
 
+  # THE SIMULATOR MATRIX RUNS ON A RELEASE BRANCH, NOT ON EVERY PUSH TO DEVELOP — `release_matrix` below.
+  #
+  # Measured on pipeline 92, the first run this workflow has ever had (a scan of pipelines 67..92 reads
+  # "macos-gate: NOT RUN" on every other one): kagami-gate 12m, macos-build 35m, then ios-simulator-build hit
+  # `context deadline exceeded` at 11m and tvOS and visionOS were killed behind it. 12 + 35 + 11 plus overhead is
+  # the repository's pipeline timeout, which was 60 minutes. Each remaining platform needs roughly 35m more, so the
+  # whole workflow wants 2 to 2.5 HOURS, and it builds four cold derived-data trees on one Mac to do it.
+  #
+  # The operator's ruling (2026-12-18) was to raise the timeout to 180 AND split the matrix by branch:
+  #   * every push to develop proves the tests and macOS   — kagami-gate + macos-build, ~47m, inside the old budget;
+  #   * a release or beta branch proves the Apple platforms — all four, which is what the 180 minutes are for.
+  #
+  # So a release branch is where iOS, tvOS and visionOS are proven. That is not a formality: NO simulator build has
+  # ever completed in this repository's CI. 0.3.0 shipped for macOS with these three platforms unproven, and
+  # release/0.3.1 is the first branch that will actually exercise them.
+  #
+  # `manual` is kept so the matrix can be run on demand from any gated branch without waiting for a release.
+  # The two conditions are OR'd: a release/beta push, or any manual run.
+  # The alias covers the CONDITION only, never a whole step: a step that inherited its `commands` would silently
+  # build the wrong platform the day someone deleted that step's own `commands` line.
   ios-simulator-build:
     image: bash
+    when: &release_matrix_only
+      - branch: ["release/*", "beta/*"]
+        event: push
+      - event: manual
     commands:
       - xcodebuild build -scheme BackendKit-Package -destination 'generic/platform=iOS Simulator' -derivedDataPath "$$(pwd)/.derived/ios" CODE_SIGNING_ALLOWED=NO
 
   tvos-simulator-build:
     image: bash
+    when: *release_matrix_only
     commands:
       - xcodebuild build -scheme BackendKit-Package -destination 'generic/platform=tvOS Simulator' -derivedDataPath "$$(pwd)/.derived/tvos" CODE_SIGNING_ALLOWED=NO
 
   visionos-simulator-build:
     image: bash
+    when: *release_matrix_only
     commands:
       - xcodebuild build -scheme BackendKit-Package -destination 'generic/platform=visionOS Simulator' -derivedDataPath "$$(pwd)/.derived/visionos" CODE_SIGNING_ALLOWED=NO
