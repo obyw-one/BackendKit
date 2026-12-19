@@ -350,12 +350,19 @@ private enum ColumnKind {
     // MARK: cell conversions
 
     /// The bytes of a `duckdb_string_t` (a VARCHAR or BLOB cell: inlined when short, else behind a pointer), copied
-    /// out. The copy is made here because an inlined cell's bytes live inside the struct itself, which is a local copy.
+    /// out. A short cell's bytes live inside the struct itself, so the accessor hands back a pointer INTO this local
+    /// copy: the copy must therefore finish inside `withUnsafeMutablePointer`, the only scope that promises the
+    /// address stays valid for its body. Passing `&cell` and reading afterwards is undefined behaviour that happens
+    /// to work, which is why `DuckDBPointerLifetimeTests` refuses the shape rather than testing the behaviour.
     private static func bytes(of cell: duckdb_string_t) -> [UInt8] {
         var cell = cell
         let length = Int(duckdb_string_t_length(cell))
-        guard length > 0, let pointer = duckdb_string_t_data(&cell) else { return [] }
-        return Array(UnsafeBufferPointer(start: UnsafeRawPointer(pointer).assumingMemoryBound(to: UInt8.self), count: length))
+        guard length > 0 else { return [] }
+        return withUnsafeMutablePointer(to: &cell) { cell in
+            guard let pointer = duckdb_string_t_data(cell) else { return [] }
+            let bytes = UnsafeRawPointer(pointer).assumingMemoryBound(to: UInt8.self)
+            return Array(UnsafeBufferPointer(start: bytes, count: length))
+        }
     }
 
     /// An unscaled DECIMAL integer and its scale as a Foundation `Decimal`, exactly (38 digits fit its 128-bit mantissa).
