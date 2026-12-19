@@ -152,7 +152,7 @@ public enum MigrationLedger: Sendable {
         /// The headline defect: the file registers a version that is not its name.
         case registersForeignVersion(file: String, registered: String, expected: String)
         /// A migration that never records itself is applied once per run, forever.
-        case registersNothing(file: String, expected: String)
+        case registersNothing(file: String, expected: String, ledger: String)
         /// A version string built with `||` where the file registers itself —
         /// unreadable to the runner and invisible to a source grep.
         case assembledVersionLiteral(file: String, statement: String)
@@ -173,19 +173,19 @@ public enum MigrationLedger: Sendable {
             case .registersForeignVersion(let file, let registered, let expected):
                 return
                     "\(file) registers '\(registered)' but its filename is '\(expected)' — BR-MIG-04: the filename IS the ledger version"
-            case .registersNothing(let file, let expected):
+            case .registersNothing(let file, let expected, let ledger):
                 return
-                    "\(file) never INSERTs '\(expected)' into schema_migrations — it would re-apply on every run"
+                    "\(file) never INSERTs '\(expected)' into \(ledger) — it would re-apply on every run"
             case .assembledVersionLiteral(let file, let statement):
                 return "\(file) assembles the version it registers with '||': \(statement)"
             case .branchesOnLedger(let file, let fragment):
                 return
-                    "\(file) branches on schema_migrations contents (\(fragment)) — a migration may not reconcile the ledger from inside its own body"
+                    "\(file) branches on the ledger's contents (\(fragment)) — a migration may not reconcile the ledger from inside its own body"
             case .nonLiteralVersionPredicate(let file, let fragment):
                 return "\(file) matches a version against a non-literal (\(fragment))"
             case .undeclaredLedgerMutation(let file, let statement):
                 return
-                    "\(file) rewrites other rows in schema_migrations with no '-- @ledger-registers:' declaration: \(statement)"
+                    "\(file) rewrites other rows in the ledger with no '-- @ledger-registers:' declaration: \(statement)"
             case .unjustifiedAllowance(let file, let version):
                 return
                     "\(file) declares '-- @ledger-registers: \(version)' with no justification after it"
@@ -211,7 +211,11 @@ public enum MigrationLedger: Sendable {
 
     /// Parse what `sql` declares about the ledger. Never throws — `verify`
     /// decides what is a violation.
-    public static func declaration(forFileNamed fileName: String, sql: String) -> Declaration {
+    public static func declaration(
+        forFileNamed fileName: String, sql: String,
+        contract: MigrationLedgerContract = MigrationLedgerContract()
+    ) -> Declaration {
+        let ledger = contract.tableName.lowercased()
         let expected = version(ofFileNamed: fileName)
         let allowances = parseAllowances(sql)
         let body = strippingComments(sql)
@@ -220,12 +224,12 @@ public enum MigrationLedger: Sendable {
         for statement in topLevelStatements(body) {
             let flat = statement.replacingOccurrences(of: "\n", with: " ")
             let lower = flat.lowercased()
-            guard lower.contains("schema_migrations") else { continue }
-            if lower.contains("update schema_migrations")
-                || lower.contains("delete from schema_migrations") {
+            guard lower.contains(ledger) else { continue }
+            if lower.contains("update " + ledger)
+                || lower.contains("delete from " + ledger) {
                 mutates = true
             }
-            guard let head = registerClause(of: flat) else { continue }
+            guard let head = registerClause(of: flat, ledger: ledger) else { continue }
             registers.append(contentsOf: stringLiterals(in: head).filter { $0.first?.isNumber == true })
         }
         return Declaration(
@@ -237,15 +241,19 @@ public enum MigrationLedger: Sendable {
 
     /// Refuse a file that does not obey BR-MIG-04. Throws the first violation
     /// — one clear reason beats a list nobody reads.
-    public static func verify(fileNamed fileName: String, sql: String) throws {
-        let declaration = declaration(forFileNamed: fileName, sql: sql)
+    public static func verify(
+        fileNamed fileName: String, sql: String,
+        contract: MigrationLedgerContract = MigrationLedgerContract()
+    ) throws {
+        let ledger = contract.tableName.lowercased()
+        let declaration = declaration(forFileNamed: fileName, sql: sql, contract: contract)
 
         for allowance in declaration.allowances where allowance.justification.isEmpty {
             throw Violation.unjustifiedAllowance(file: fileName, version: allowance.version)
         }
 
         let body = strippingComments(sql)
-        if let fragment = ledgerBranch(in: body) {
+        if let fragment = ledgerBranch(in: body, ledger: ledger) {
             throw Violation.branchesOnLedger(file: fileName, fragment: fragment)
         }
         if let fragment = nonLiteralVersionPredicate(in: body) {
@@ -254,8 +262,8 @@ public enum MigrationLedger: Sendable {
 
         for statement in topLevelStatements(body) {
             let flat = statement.replacingOccurrences(of: "\n", with: " ")
-            guard flat.lowercased().contains("insert into schema_migrations"),
-                let head = registerClause(of: flat)
+            guard flat.lowercased().contains("insert into " + ledger),
+                let head = registerClause(of: flat, ledger: ledger)
             else { continue }
             if head.contains("||") {
                 throw Violation.assembledVersionLiteral(file: fileName, statement: collapse(flat))
@@ -269,22 +277,25 @@ public enum MigrationLedger: Sendable {
                 file: fileName, registered: registered, expected: declaration.version)
         }
         if !declaration.registers.contains(declaration.version) {
-            throw Violation.registersNothing(file: fileName, expected: declaration.version)
+            throw Violation.registersNothing(
+                file: fileName, expected: declaration.version, ledger: contract.tableName)
         }
         if declaration.mutatesOtherRows, declaration.allowances.isEmpty {
             throw Violation.undeclaredLedgerMutation(
                 file: fileName,
-                statement: "UPDATE/DELETE on schema_migrations")
+                statement: "UPDATE/DELETE on " + contract.tableName)
         }
     }
 
     /// Verify every `.sql` file in `directory`. The ratchet that keeps the
     /// next compat branch out.
-    public static func verifyAll(in directory: URL) throws {
+    public static func verifyAll(
+        in directory: URL, contract: MigrationLedgerContract = MigrationLedgerContract()
+    ) throws {
         for version in try MigrationManifest.versions(in: directory) {
             let url = directory.appending(path: version.fileName)
             let sql = try String(contentsOf: url, encoding: .utf8)
-            try verify(fileNamed: version.fileName, sql: sql)
+            try verify(fileNamed: version.fileName, sql: sql, contract: contract)
         }
     }
 
@@ -329,9 +340,9 @@ public enum MigrationLedger: Sendable {
     /// The part of an INSERT that says what version is being written — the
     /// VALUES/SELECT list, before any `FROM` or `WHERE`. A reconciliation's
     /// own predicate names the row it retires, which is not a registration.
-    private static func registerClause(of statement: String) -> String? {
+    private static func registerClause(of statement: String, ledger: String) -> String? {
         let lower = statement.lowercased()
-        guard let insert = lower.range(of: "insert into schema_migrations") else { return nil }
+        guard let insert = lower.range(of: "insert into " + ledger) else { return nil }
         var end = statement.endIndex
         for keyword in [" from ", " where ", " on conflict"] {
             if let found = lower.range(of: keyword, range: insert.upperBound..<lower.endIndex),
@@ -363,7 +374,7 @@ public enum MigrationLedger: Sendable {
     /// `IF [NOT] EXISTS (SELECT … schema_migrations …)` or `IF (SELECT …
     /// schema_migrations …)`. Deliberately narrow: a view or a CTE that reads
     /// the ledger is fine, control flow keyed on it is not.
-    private static func ledgerBranch(in body: String) -> String? {
+    private static func ledgerBranch(in body: String, ledger: String) -> String? {
         let lower = body.lowercased()
         var searchStart = lower.startIndex
         while let ifRange = lower.range(of: "if ", range: searchStart..<lower.endIndex) {
@@ -373,7 +384,7 @@ public enum MigrationLedger: Sendable {
                 ?? lower.endIndex
             let condition = lower[ifRange.upperBound..<tail]
             if !isBranchCondition(condition) { continue }
-            if condition.contains("schema_migrations"), condition.contains("select") {
+            if condition.contains(ledger), condition.contains("select") {
                 return collapse(String(body[ifRange.lowerBound..<tail]))
             }
         }

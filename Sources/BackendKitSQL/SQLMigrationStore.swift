@@ -82,7 +82,8 @@ public actor SQLMigrationStore: MigrationStore {
     ///   - database: the injected engine (`host.database` of any BackendKit host).
     ///   - contract: the ledger table's name (default `schema_migrations`). SQLKit quotes identifiers per
     ///     dialect, so the contract's `identifierQuote` is not used here. Keep the default for migration FILES:
-    ///     the kit's ledger rules (`MigrationLedger.verify`) read the literal `schema_migrations` in them.
+    ///     the kit's ledger rules read the contract's own `tableName` in them, so a store built over a
+    ///     renamed ledger is verified against the table it actually writes to.
     public init(database: any SQLDatabase, contract: MigrationLedgerContract = MigrationLedgerContract()) {
         self.database = database
         self.contract = contract
@@ -107,7 +108,7 @@ public actor SQLMigrationStore: MigrationStore {
         }
 
         do {
-            try MigrationLedger.verify(fileNamed: fileName, sql: sql)
+            try MigrationLedger.verify(fileNamed: fileName, sql: sql, contract: contract)
         } catch let violation as MigrationLedger.Violation {
             throw MigrationApplyError.ledgerViolation(file: fileName, violation: violation)
         }
