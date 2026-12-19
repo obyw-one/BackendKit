@@ -33,34 +33,9 @@ readonly EXIT_NO_DURABLE_HOME=71
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
 
-# The account's home, from the directory service. `$HOME` is not trusted here: that is the value the backend
-# replaced. `id -un` names the user the agent actually runs as, so nothing is hardcoded to one machine.
-account_home() {
-    local user
-    user=$(id -un 2>/dev/null) || return 1
-    [ -n "$user" ] || return 1
-    dscl . -read "/Users/$user" NFSHomeDirectory 2>/dev/null | awk 'NR == 1 { print $2 }'
-}
-
-durable_home=$(account_home) || durable_home=""
-if [ -z "$durable_home" ] || [ ! -d "$durable_home" ]; then
-    durable_home=${HOME:-}
-fi
-
-# The markers kagami refuses. Checked here too, so the failure names the cause instead of surfacing as eight
-# identical scope errors a reader has to open a protected log to see.
-case "$durable_home" in
-    "" | /var/folders/* | /private/var/folders/* | /tmp/* | /private/tmp/*)
-        echo "macos-gate: no durable home — kagami history would land in a sweep zone (resolved: '${durable_home:-unset}')" >&2
-        echo "macos-gate: the agent account must have a real home directory; HOME from the backend was '${HOME:-unset}'" >&2
-        exit "$EXIT_NO_DURABLE_HOME"
-        ;;
-esac
-
-if [ ! -w "$durable_home" ]; then
-    echo "macos-gate: resolved home '$durable_home' is not writable by $(id -un)" >&2
-    exit "$EXIT_NO_DURABLE_HOME"
-fi
+# `Scripts/durable-home.sh` owns this, and `musl-cross.yml` uses the same script: the backend replaces HOME for
+# EVERY step on this agent, so every gate that reads the maintainer's home needs one answer, not a copy each.
+durable_home=$(bash "$script_dir/durable-home.sh") || exit "$EXIT_NO_DURABLE_HOME"
 
 export HOME="$durable_home"
 echo "macos-gate: kagami history home is $HOME/.kagami"
@@ -69,5 +44,10 @@ echo "macos-gate: kagami history home is $HOME/.kagami"
 # evidence. Never fatal: an undrained shard is a stale row, not a reason to refuse to test.
 kagami history drain >/dev/null 2>&1 || true
 
-exec env KAGAMI_LOCK_RETRY_MS=60000 WITH_BUILD_SLOT_OWNER=macos-gate \
+# 45 minutes, not the wrapper's default 20. Pipeline 96 waited the default out and exited 75 while two lanes held
+# slots for long builds — a correct refusal, but the gate asking for a 20-minute window on a machine whose builds
+# run for 35 is a gate that fails on traffic rather than on the code. The repository's pipeline timeout is 180 and
+# a full matrix needs ~120, so 45 is what is left to spend waiting. Exceeding it is still a refusal, never a run
+# beside another build.
+exec env KAGAMI_LOCK_RETRY_MS=60000 WITH_BUILD_SLOT_OWNER=macos-gate WITH_BUILD_SLOT_WAIT=2700 \
     bash "$script_dir/with-build-slot.sh" kagami test --all --strict
