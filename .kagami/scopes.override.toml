@@ -64,9 +64,9 @@ language = "swift"
 package_path = "."
 test_target_name = "BackendKitGateTests"
 module_patterns = ["BackendKitGateTests"]
-expected_test_min = 15
+expected_test_min = 20
 timeout_seconds = 300
-description = "Two package-wide gates, neither of which needs an engine. Scope coverage: every test file under Tests/ is run by exactly one declared scope, every suite is selected by it, every test directory is a compiled testTarget — `kagami test --all` runs declared scopes only, so this is what keeps a file nobody declared from going unrun. DI codec hygiene: no test swaps or resets the process-global container without leaving the fleet JSON codecs in it, which on Linux (one process for every test target) is what took the cache codec away from the resource suite in pipeline 55."
+description = "Two package-wide gates, neither of which needs an engine. Scope coverage: every test file under Tests/ is run by exactly one declared scope, every suite is selected by it, every test directory is a compiled testTarget — `kagami test --all` runs declared scopes only, so this is what keeps a file nobody declared from going unrun. DI codec hygiene: no test swaps or resets the process-global container without leaving the fleet JSON codecs in it, which on Linux (one process for every test target) is what took the cache codec away from the resource suite in pipeline 55. DuckDB pointer lifetime: no source copies a `duckdb_string_t` cell's bytes through a pointer that outlives the call that produced it, which for an inlined cell points into a local the language stops promising about once the call returns. The ratchet brings four tests: the scan itself, the guard that the walk really read the tree, and two fixtures for the refused and the accepted call shape."
 
 [[scopes]]
 name = "BackendKitResourceTests"
