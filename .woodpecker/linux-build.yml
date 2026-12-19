@@ -11,9 +11,16 @@
 # Steps run in separate containers that share only the workspace, so the library is installed into the workspace
 # (.libduckdb, git-ignored) and every later step points pkg-config (build) and the dynamic loader (run) at it.
 
+# One pipeline per change. A feature branch is gated by its PULL REQUEST, never also by the push that created it:
+# both events fired for the same commit on the same agent, and the two runs resolve dependencies into the same
+# `/root/.cache/org.swift.swiftpm`. On 2026-12-19 pipelines 106 (push) and 107 (pull_request) raced there and 106 died
+# with `cannot change to '.../swift-crypto-7e0614ea': No such file or directory` — a repository directory one run
+# removed while the other was reading it. Resolution never reached a compiler, so the red said nothing about the code.
+# `develop` keeps its push gate because a merge there has no pull request of its own.
 when:
-  event: [pull_request, push, manual]  # manual = the "Exécuter un pipeline" button (operator-triggered run)
-  branch: [develop, "epic/*", "feat/*", "fix/*", "agent/*", "story/*"]
+  - event: [pull_request, manual]  # manual = the "Exécuter un pipeline" button (operator-triggered run)
+  - event: push
+    branch: develop
 
 # A Linux gate must run on a Linux Docker agent. Without a platform label, any
 # connected agent is eligible, whatever its OS or backend.
