@@ -20,6 +20,18 @@ when:
 labels:
   platform: linux/amd64
 
+# The database the live tests need. Woodpecker starts it beside the steps and tears it down with the workflow; the
+# steps reach it at the hostname `postgres`. Without it `BACKENDKIT_LIVE_TESTS=1` does not fail, it SKIPS, so a run
+# that proves nothing about Postgres looks exactly like one that proves everything — which is how BackendKit 0.3.0
+# shipped with four live tests never executed. Scratch by design: no volume, nothing survives the workflow, and each
+# test creates and drops its own uniquely named table.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: backendkit
+      POSTGRES_DB: backendkit_test
+
 variables:
   - &swift_image "swift:6.3-jammy"  # Docker Hub official Linux stable; BackendKit is swift-tools 6.1, within range
   # Where the pinned libduckdb is installed (inside the workspace, which every step shares): pkg-config finds it at
@@ -56,15 +68,31 @@ steps:
   # Direct SwiftPM on purpose, the one exception to "kagami only": kagami has no Linux path yet
   # (macOS-only package, private dependencies; spec 4965545a). Replace this step with kagami once it does.
   #
-  # The live-Postgres tests (`BACKENDKIT_LIVE_TESTS=1`) SKIP without a server, exactly as on macOS: this pipeline
-  # starts no database, so what it proves for Postgres is the build, the offline binding/host/reconnect tests
-  # and the manifest shape, not a round-trip against a server.
+  # The live-Postgres tests RUN here, against the `postgres` service above, so this pipeline proves the round trip
+  # and not only the build. A skip is now a failure rather than the default: the step asserts by name that every
+  # live test executed, because the thing that hid them before was a skip nobody read. Switching the engine on also
+  # widens the parameterised resource suites, which reach Postgres as a third engine beside SQLite and DuckDB.
   linux-test:
     image: *swift_image
     # Paths are resolved when the step runs. A `${CI_WORKSPACE}` in an `environment:` block is
     # substituted when the pipeline is parsed, where it is empty, which put the library under
     # `/.libduckdb` at the container root and lost it before the build step. `$$` escapes Woodpecker's
     # own substitution so the shell expands it.
+    #
+    # These are libpq's own variable names, which is what PostgresConnectionConfig resolves (after an optional
+    # consumer prefix such as `SHIKKI_DB_`, which falls through to these). The password is a scratch container's,
+    # not a secret: the database exists for the length of one workflow and holds only tables the tests create.
+    environment:
+      BACKENDKIT_LIVE_TESTS: "1"
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: backendkit
+      PGDATABASE: backendkit_test
     commands:
       - export LIBDUCKDB_PREFIX="$$CI_WORKSPACE/.libduckdb" PKG_CONFIG_PATH="$$CI_WORKSPACE/.libduckdb/lib/pkgconfig" LD_LIBRARY_PATH="$$CI_WORKSPACE/.libduckdb/lib"
-      - swift test --skip-build
+      - bash Scripts/wait-for-postgres.sh
+      # The output is captured rather than piped so the step still fails on the test exit code: `sh` here is dash,
+      # which has no `pipefail`, and a pipe would report tee's success instead.
+      - swift test --skip-build > test-output.txt 2>&1; status=$$?; cat test-output.txt; test "$$status" = 0
+      - bash Scripts/assert-live-tests-ran.sh test-output.txt

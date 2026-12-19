@@ -18,9 +18,23 @@
 #     "Exécuter un pipeline" button; the branch is restricted too, so the button cannot run an arbitrary branch here.
 # The first step also refuses to run on any other event, so a loosened `when:` cannot silently widen the trust.
 #
-# BRANCHES. `release/*` and `beta/*` are active. `develop`, `main` and `master` belong here too: reaching them means
-# working on what final customers receive, so the gate must be green there. They are commented out for now only
-# because a single maintainer runs the whole flow by hand today. Uncomment them when more than one person pushes.
+# BRANCHES. `release/*`, `beta/*` and `develop` are active. `develop` was added because its absence was a hole, not a
+# saving: BackendKit 0.3.0 shipped with every macOS claim resting on a gate run by hand on a laptop, because no CI
+# agent ever ran this file for develop. A gate that does not trigger on the integration branch cannot catch what
+# lands there — the Linux-only cache-codec defect (#18) reached develop through exactly that gap.
+#
+# COST, because it is real and lands on one machine. This gate runs UNCONTAINERIZED on the maintainer's Mac, and a
+# full run is a SwiftPM `.build` plus up to four cold derived-data trees, several GB each, inside the per-workflow
+# workspace. That machine has hit single-digit GB free while other work was building.
+#
+# That cost is why the work is SPLIT BY BRANCH rather than run whole on every push (operator ruling, 2026-12-18,
+# after pipeline 92 exceeded a 60-minute budget at the third platform; the repository timeout is now 180):
+#   * push to develop       kagami-gate + macos-build                      ~47 minutes
+#   * push to release/beta  the same, plus iOS, tvOS and visionOS          ~2 to 2.5 hours
+#   * manual                the full matrix, on any branch listed below
+# The per-step condition is on the three simulator steps near the end of this file, not here: the WORKFLOW's
+# trigger is the trust boundary and stays as narrow as it was. Splitting the work is a budget decision; widening
+# the event or branch list would be a security one, and is not what this split does.
 #
 # THE LOCAL BACKEND. `image: bash` below is not a container image: on the local backend it names the interpreter that
 # runs the step's commands. The workspace is cloned by plugin-git, which the agent downloads for the workflow when no
@@ -44,9 +58,9 @@ when:
     branch:
       - "release/*"
       - "beta/*"
-      # Commented out for now: the maintainer is alone and runs the whole flow by hand. Uncomment when the team grows,
-      # because from then on a green gate on these branches is the surface offered to final customers.
-      # - develop
+      - develop
+      # `main` and `master` stay out: `main` only ever receives a release branch this gate has already run on, so
+      # adding it would run the same head twice on the same Mac.
       # - main
       # - master
 
@@ -70,27 +84,91 @@ steps:
   # `--strict`: a run that executed nothing, or fewer tests than a scope's floor, is exit 2, never green.
   kagami-gate:
     image: bash
+    # This agent runs UNCONTAINERIZED on the maintainer's Mac, where lanes also run kagami against the same
+    # `~/.kagami` history. Two concurrent runs contend for that history's write lock, and a run whose history
+    # cannot be written exits 2 — "could not run" — even when every test passed. That is how develop went red the
+    # day this workflow was first switched on for it: `26/26` green, `Write-lock busy past the retry budget`, and
+    # the scope reported as failed, on pipelines 84 and 85.
+    #
+    # Exit 2 stays a failure, because an unrecorded run is not evidence. What gets removed is the contention: the
+    # gate joins the machine's build-slot protocol through `Scripts/with-build-slot.sh`, so there is one full build
+    # at a time on this machine, CI included, rather than CI being the one participant exempt from it. The script
+    # releases the slot on every exit path, a red gate included, and FAILS rather than running beside a holder.
+    #
+    # A shard left behind by an earlier aborted run is drained first, so it cannot be read as this run's evidence.
+    #
+    # The step is ONE line on purpose. Woodpecker's `local` backend gives each step a throwaway HOME under the
+    # system temp directory, and kagami refuses to write history into a sweep zone — which is what actually failed
+    # on pipeline 88, all 8 scopes:
+    #
+    #   HistoryStoreHome refused a sweep-zone path — kagami history MUST live outside the shikki sweep markers.
+    #   path: /var/folders/…/woodpecker-local-286777712/home/.kagami, marker: /var/folders/
+    #
+    # Resolving a durable home, draining stale shards and taking the slot are shell that belongs in a file the
+    # repo can test, not in YAML this lane cannot run before pushing. `Scripts/macos-gate.sh` owns all three and
+    # reports which one failed through its exit code: 70 unusable environment, 71 no durable home, 75 slot busy,
+    # anything else kagami's own status.
     commands:
-      - kagami test --all --strict
+      - bash Scripts/macos-gate.sh
 
-  # The whole package (every product) for each Apple platform. Derived data and the package checkouts live inside
-  # the workspace, so nothing is written to ~/Library/Developer. Simulator builds need no signing.
+  # The whole package (every product) for each Apple platform. Simulator builds need no signing.
+  #
+  # EVERY PLATFORM BUILD TAKES THE BUILD SLOT. It did not until now, and that was this gate breaking the fleet's
+  # serial-build rule more than any lane did: `Scripts/macos-gate.sh` slotted only the kagami run, so four
+  # 35-minute Xcode builds ran beside whatever the lanes were doing. On 2026-12-18 one `swift build` was measured
+  # fanning out to ~21 swift-frontend jobs across all 12 cores with a load average of 61, and the machine
+  # hard-crashed at 15:14 with swap full. A second concurrent build halves both, it does not double throughput.
+  # The slot is taken PER STEP, not across the workflow, so lanes get a gap between platforms instead of a
+  # two-hour lockout.
+  #
+  # DERIVED DATA IS KEPT OUTSIDE THE WORKSPACE, which reverses this file's earlier choice. The workspace is a
+  # per-workflow temporary directory, so derived data inside it made EVERY build cold, every run: 35 minutes for
+  # macOS alone. That is the pathology measured fleet-wide on 2026-12-18 (gates spending all their time compiling
+  # and ~0s testing) and the reason the "delete .build after the gate" rule was repealed the same day. The cache
+  # lives under the agent account's own home — resolved, not assumed, for the reason `durable-home.sh` documents —
+  # and is per-platform, so the four builds cannot clobber one another.
   macos-build:
     image: bash
     commands:
-      - xcodebuild build -scheme BackendKit-Package -destination 'platform=macOS' -derivedDataPath "$$(pwd)/.derived/macos"
+      - WITH_BUILD_SLOT_OWNER=macos-gate-macos WITH_BUILD_SLOT_WAIT=900 bash Scripts/with-build-slot.sh xcodebuild build -scheme BackendKit-Package -destination 'platform=macOS' -derivedDataPath "$$(bash Scripts/durable-home.sh)/.cache/backendkit-derived/macos"
 
+  # THE SIMULATOR MATRIX RUNS ON A RELEASE BRANCH, NOT ON EVERY PUSH TO DEVELOP — `release_matrix` below.
+  #
+  # Measured on pipeline 92, the first run this workflow has ever had (a scan of pipelines 67..92 reads
+  # "macos-gate: NOT RUN" on every other one): kagami-gate 12m, macos-build 35m, then ios-simulator-build hit
+  # `context deadline exceeded` at 11m and tvOS and visionOS were killed behind it. 12 + 35 + 11 plus overhead is
+  # the repository's pipeline timeout, which was 60 minutes. Each remaining platform needs roughly 35m more, so the
+  # whole workflow wants 2 to 2.5 HOURS, and it builds four cold derived-data trees on one Mac to do it.
+  #
+  # The operator's ruling (2026-12-18) was to raise the timeout to 180 AND split the matrix by branch:
+  #   * every push to develop proves the tests and macOS   — kagami-gate + macos-build, ~47m, inside the old budget;
+  #   * a release or beta branch proves the Apple platforms — all four, which is what the 180 minutes are for.
+  #
+  # So a release branch is where iOS, tvOS and visionOS are proven. That is not a formality: NO simulator build has
+  # ever completed in this repository's CI. 0.3.0 shipped for macOS with these three platforms unproven, and
+  # release/0.3.1 is the first branch that will actually exercise them.
+  #
+  # `manual` is kept so the matrix can be run on demand from any gated branch without waiting for a release.
+  # The two conditions are OR'd: a release/beta push, or any manual run.
+  # The alias covers the CONDITION only, never a whole step: a step that inherited its `commands` would silently
+  # build the wrong platform the day someone deleted that step's own `commands` line.
   ios-simulator-build:
     image: bash
+    when: &release_matrix_only
+      - branch: ["release/*", "beta/*"]
+        event: push
+      - event: manual
     commands:
-      - xcodebuild build -scheme BackendKit-Package -destination 'generic/platform=iOS Simulator' -derivedDataPath "$$(pwd)/.derived/ios" CODE_SIGNING_ALLOWED=NO
+      - WITH_BUILD_SLOT_OWNER=macos-gate-ios WITH_BUILD_SLOT_WAIT=900 bash Scripts/with-build-slot.sh xcodebuild build -scheme BackendKit-Package -destination 'generic/platform=iOS Simulator' -derivedDataPath "$$(bash Scripts/durable-home.sh)/.cache/backendkit-derived/ios" CODE_SIGNING_ALLOWED=NO
 
   tvos-simulator-build:
     image: bash
+    when: *release_matrix_only
     commands:
-      - xcodebuild build -scheme BackendKit-Package -destination 'generic/platform=tvOS Simulator' -derivedDataPath "$$(pwd)/.derived/tvos" CODE_SIGNING_ALLOWED=NO
+      - WITH_BUILD_SLOT_OWNER=macos-gate-tvos WITH_BUILD_SLOT_WAIT=900 bash Scripts/with-build-slot.sh xcodebuild build -scheme BackendKit-Package -destination 'generic/platform=tvOS Simulator' -derivedDataPath "$$(bash Scripts/durable-home.sh)/.cache/backendkit-derived/tvos" CODE_SIGNING_ALLOWED=NO
 
   visionos-simulator-build:
     image: bash
+    when: *release_matrix_only
     commands:
-      - xcodebuild build -scheme BackendKit-Package -destination 'generic/platform=visionOS Simulator' -derivedDataPath "$$(pwd)/.derived/visionos" CODE_SIGNING_ALLOWED=NO
+      - WITH_BUILD_SLOT_OWNER=macos-gate-visionos WITH_BUILD_SLOT_WAIT=900 bash Scripts/with-build-slot.sh xcodebuild build -scheme BackendKit-Package -destination 'generic/platform=visionOS Simulator' -derivedDataPath "$$(bash Scripts/durable-home.sh)/.cache/backendkit-derived/visionos" CODE_SIGNING_ALLOWED=NO

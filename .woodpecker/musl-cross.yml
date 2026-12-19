@@ -50,6 +50,15 @@ steps:
         set -eu
         test -f Package.swift
 
+        # The backend replaces HOME with a throwaway directory under the system temp dir, and this gate reads the
+        # maintainer's real home for BOTH the toolchain and the SDK. That is why this workflow failed in 0 minutes
+        # on pipeline 96, reporting "no swift.org toolchain in ~/Library/Developer/Toolchains" while
+        # /Users/<agent>/Library/Developer/Toolchains holds swift-6.4.2-RELEASE.xctoolchain. Same cause as the
+        # macOS gate's sweep-zone refusal; same resolver, so the two gates cannot drift apart.
+        HOME=$$(bash Scripts/durable-home.sh)
+        export HOME
+        echo "musl-cross: home is $$HOME"
+
         SDK_LIST=$$(swift sdk list)
         echo "installed Swift SDKs:"
         echo "$$SDK_LIST"
@@ -76,7 +85,31 @@ steps:
         export TOOLCHAINS="$$TOOLCHAIN"
         swift --version
 
+        # EVERY PRODUCT EXCEPT BackendKitDuckDB, and the exclusion is the documented design, not a concession to a
+        # red gate. docs/duckdb.md: the Linux DuckDB backend is the `CDuckDB` system library, declared only when
+        # the MANIFEST is evaluated on Linux, because SwiftPM resolves a system library's pkg-config file whether
+        # or not the build uses it — declaring it on an Apple host prints "couldn't find pc file for duckdb" on
+        # every macOS and Xcode build of every consumer. Cross-compiling from a Mac evaluates the manifest on
+        # macOS, so `CDuckDB` does not exist, while the driver's own `#if os(Linux)` is true for the TARGET and
+        # imports it. The two conditionals mean different things and cannot both be satisfied from here.
+        #
+        # That is why a bare `swift build --swift-sdk` failed (pipelines 98 and 99, 6 minutes in, after the
+        # toolchain fix got it past discovery): it builds BackendKitDuckDB too.
+        #
+        # Linux DuckDB is NOT left unproven — linux-build.yml builds AND TESTS it natively on swift:6.3-jammy
+        # against a real libduckdb, which is the only honest way to cover it. This gate covers what it can: that
+        # every other product links static musl, which is what `shi ship --platform linux` produces.
+        #
+        # The list is read from the manifest rather than hardcoded, so a product added later is covered here the
+        # day it is added instead of silently escaping the gate.
+        PRODUCTS=$$(swift package dump-package | python3 -c "import json,sys; print(' '.join('--product ' + p['name'] for p in json.load(sys.stdin)['products'] if p['name'] != 'BackendKitDuckDB'))")
+        if [ -z "$$PRODUCTS" ]; then
+          echo "musl-cross: the manifest listed no cross-compilable product — refusing to report a pass over nothing." >&2
+          exit 1
+        fi
+        echo "products: $$PRODUCTS"
+
         for triple in aarch64-swift-linux-musl x86_64-swift-linux-musl; do
           echo "=== $$triple ==="
-          swift build --swift-sdk "$$triple"
+          swift build --swift-sdk "$$triple" $$PRODUCTS
         done

@@ -2,7 +2,11 @@
 .swiftpm/
 *.xcodeproj
 .DS_Store
-.shikki/
+# .shikki/ holds regenerable session state, which is never committed — except the skill declaration, which is
+# configuration the pre-PR SkillDeclaration gate reads. A directory pattern cannot be negated, so the contents are
+# ignored individually and the one committed file is re-included (same shape as obyw-one/shikki's .gitignore).
+.shikki/*
+!.shikki/skills-declared.json
 
 # per-package test scratch (CoreKitTestSupport.TestScratch) — run-namespaced, never committed
 .tests/
